@@ -1,6 +1,6 @@
 # Bleets
 
-Bleets (Blood + beats) is a native macOS player for a personal Navidrome library. This private development build covers the path from connecting to a server to playing an album.
+Bleets (Blood + beats) is a native macOS player for a personal Navidrome library. This early development build covers the path from connecting to a server to playing an album. It is not yet a verified replacement for an existing Navidrome client.
 
 ## What works locally
 
@@ -58,4 +58,4 @@ The client uses an ephemeral URL session and keeps metadata and artwork caches i
 
 ## License
 
-Private project. No distribution license has been selected.
+Source is published for inspection. No open-source or redistribution license has been selected yet.
