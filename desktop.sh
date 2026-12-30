@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 export PATH="$HOME/.blood/bin:$PATH"
 name=BleetsBlood
-host=(Host/Adapter.swift)
+host=(Host/Adapter.swift Host/Artwork.swift)
 case ${1:-run} in
   check) name=BleetsBloodCheck; host+=(-D CHECK Host/Check.swift Host/Fixture.swift) ;;
   build|run) ;;

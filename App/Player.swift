@@ -75,12 +75,16 @@ import SwiftUI
     saving = Task {
       defer { if !Task.isCancelled { saving = nil } }
       do {
-        _ = try await server.records(next ? "star" : "unstar", 0, [album ? "albumId" : "id": row.id])
+        _ = try await server.records(
+          next ? "star" : "unstar", 0, [album ? "albumId" : "id": row.id])
         try Task.checkCancellation()
         pages.removeAll()
         if self.album == nil && (shelf == .tracks || shelf == .favourites) { load(refresh: true) }
       } catch {
-        if !Task.isCancelled { changes[key] = old; saveFailed = true }
+        if !Task.isCancelled {
+          changes[key] = old
+          saveFailed = true
+        }
       }
     }
   }
@@ -134,7 +138,8 @@ import SwiftUI
           rows = hit
         } else {
           if let detail {
-            rows = try await server.records(section == .playlists ? "getPlaylist" : "getAlbum",
+            rows = try await server.records(
+              section == .playlists ? "getPlaylist" : "getAlbum",
               section == .playlists ? 7 : 2, ["id": detail.id])
           } else if section == .artists {
             rows = try await server.records("getArtists", 4)
@@ -145,7 +150,7 @@ import SwiftUI
           } else if section == .favourites || section == .tracks {
             rows = try await server.records("getStarred2", section == .tracks ? 9 : 8)
           } else if section == .recent {
-            rows = try await server.records("getAlbumList2", 1, ["type":"recent","size":"100"])
+            rows = try await server.records("getAlbumList2", 1, ["type": "recent", "size": "100"])
           } else if q.isEmpty {
             rows = try await server.records("getAlbumList2", 1, ["type": "newest", "size": "100"])
           } else {

@@ -1,6 +1,19 @@
 import AppKit
 
 @MainActor private let player = Player()
+@MainActor private var artwork = Artwork()
+@MainActor @_cdecl("desktop_art")
+public func image(_ slot: Int, _ row: Int, _ dst: UnsafeMutablePointer<UInt8>, _ capacity: Int)
+  -> Int
+{
+  let p = player
+  let record =
+    slot == 9
+    ? p.active : slot == 8 ? p.album : p.albums.indices.contains(row) ? p.albums[row] : nil
+  artwork.request(slot, record?.coverArt, server: p.server)
+  return artwork.copy(slot, to: dst, capacity: capacity)
+}
+
 @MainActor private var prompting = false
 
 @MainActor @_cdecl("desktop_command")
@@ -17,10 +30,29 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
     p.restore()
   case 12: address = text.trimmingCharacters(in: .whitespacesAndNewlines)
   case 13: signIn(text, api: i == 1)
+  case 30:
+    p.search = ""
+    p.shelf = Player.Shelf(rawValue: i) ?? .albums
+    p.load()
+  case 31: p.load()
+  case 32:
+    if i == -1, let album = p.album {
+      p.toggleStar(album, album: true)
+    } else if p.songs.indices.contains(i) {
+      p.toggleStar(p.songs[i], album: false)
+    }
   case 2:
+    p.shelf = .albums
     p.search = text
     p.load()
-  case 3 where p.albums.indices.contains(i): p.load(p.albums[i])
+  case 3 where p.albums.indices.contains(i):
+    if p.shelf == .artists {
+      p.artist = p.albums[i]
+      p.shelf = .artist
+      p.load()
+    } else {
+      p.load(p.albums[i])
+    }
   case 4 where p.songs.indices.contains(i):
     p.queue = p.songs
     p.play(i)
@@ -35,6 +67,7 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
     address = ""
     issue = ""
     p.logout()
+    if p.server == nil { artwork = Artwork() }
   case 11: p.load(p.album, refresh: true)
   default: break
   }
@@ -44,9 +77,9 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
 public func value(_ field: Int64) -> Int64 {
   let p = player
   switch field {
-  case 0: return p.server == nil ? 0 : p.album == nil ? 1 : 2
+  case 0: return p.server == nil ? 0 : p.album == nil && p.shelf != .tracks ? 1 : 2
   case 1: return prompting || p.busy || p.loading ? 1 : 0
-  case 2: return Int64(p.album == nil ? p.albums.count : p.songs.count)
+  case 2: return Int64(p.album == nil && p.shelf != .tracks ? p.albums.count : p.songs.count)
   case 3: return Int64(p.queue.count)
   case 4: return Int64(p.current)
   case 5: return p.playing ? 1 : 0
@@ -59,6 +92,14 @@ public func value(_ field: Int64) -> Int64 {
     case 9: return handle
     case 12: return 1
   #endif
+  case 13: return Int64(p.shelf.rawValue)
+  case 14: return p.album.map { p.starred($0, album: true) } == true ? 1 : 0
+  case 15: return p.saving != nil ? 1 : 0
+  case 16: return p.saveFailed ? 1 : 0
+  case 17: return artwork.loading ? 1 : 0
+  case ...(-1):
+    let i = Int(-field - 1)
+    return p.songs.indices.contains(i) && p.starred(p.songs[i], album: false) ? 1 : 0
   case 100... where p.songs.indices.contains(Int(field - 100)):
     return p.songs[Int(field - 100)].id == p.active?.id ? 1 : 0
   default: return 0
@@ -70,14 +111,14 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
   -> Int
 {
   let p = player
-  let rows = field == 2 ? p.queue : p.album == nil ? p.albums : p.songs
+  let rows = field == 2 ? p.queue : p.album == nil && p.shelf != .tracks ? p.albums : p.songs
   let row = rows.indices.contains(Int(index)) ? rows[Int(index)] : nil
   func clock(_ t: Double) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
   let s: String
   switch field {
   case 0, 2: s = row?.label ?? ""
   case 1: s = row?.artist ?? ""
-  case 3: s = p.album?.label ?? "Recently added"
+  case 3: s = p.album?.label ?? p.artist?.label ?? ""
   case 4: s = p.active?.label ?? "Nothing playing"
   case 5: s = clock(p.position)
   case 12: s = clock(p.duration)

@@ -1,6 +1,7 @@
 namespace desktop
 
 extern service Host {
+    fn art(slot: i64, row: i64, mut dst: [u8]) -> i64 = "desktop_art"
     fn command(op: i64, index: i64, text: [u8]) = "desktop_command"
     fn value(field: i64) -> i64 = "desktop_value"
     fn read(field: i64, index: i64, mut dst: [u8]) -> u64 = "desktop_text"
@@ -8,8 +9,16 @@ extern service Host {
 
 struct Msg { op: i64, index: i64 = 0, text: str = "" }
 
-struct Item { title: str, artist: str, number: str }
+struct Item { title: str, artist: str, number: str, liked: bool = false }
 struct State {
+    window: u64
+    images: [u32; 10] = [0u32; 10]
+    offset: u64 = 0
+    shelf: i64 = 0
+    liked: bool = false
+    saving: bool = false
+    failed: bool = false
+    menu: bool = false
     url: str = ""
     saved: bool = false
     checking: bool = false
@@ -56,7 +65,12 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     if m.op == 20 { s.url = move m.text; s.error = ""; return }
     if m.op == 21 { s.user = move m.text; s.error = ""; return }
     if m.op == 22 { s.api = m.index == 1; s.error = ""; return }
-    if m.op == 23 { s.queue_open = !s.queue_open; return }
+    if m.op == 33 { s.menu = !s.menu; return }
+    if m.op == 23 { s.queue_open = !s.queue_open; s.menu = false; return }
+    if m.op == 30 || m.op == 2 || m.op == 10 {
+        s.offset = 0; s.menu = false; s.queue_open = false; s.search = ""
+    }
+    if m.op == 34 { s.offset = m.index.to_u64() }
     if m.op == 24 {
         Host.command(12, 0, std.bytes.of_str(s.url).view_of())
         Host.command(13, if s.api { 1 } else { 0 }, std.bytes.of_str(s.user).view_of())
@@ -64,7 +78,7 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     else {
         if m.op == 2 { s.search = move m.text; s.queue_open = false }
 
-        if m.op != 1 { Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of()) }
+        if m.op != 1 && m.op != 34 { Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of()) }
     }
     if m.op == 1 {
         s.url = read(10, 0)
@@ -72,13 +86,17 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
         s.api = Host.value(11) != 0
     }
     s.saved = Host.value(10) != 0
-    let refresh = m.op != 0 || s.busy
+    let refresh = m.op != 0 || s.busy || s.saving
     s.page = Host.value(0)
     if m.op == 10 && !s.saved {
         s.search = ""; s.queue_open = false; s.url = ""; s.user = ""; s.api = false
     }
     s.busy = Host.value(1) != 0
     let previous = s.current
+    s.shelf = Host.value(13)
+    s.liked = Host.value(14) != 0
+    s.saving = Host.value(15) != 0
+    s.failed = Host.value(16) != 0
     s.current = Host.value(4)
     s.playing = Host.value(5) != 0
     let duration = Host.value(7)
@@ -98,14 +116,26 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
         s.rows.clear()
         s.queue.clear()
         for i in 0..Host.value(2).to_u64() {
-            s.rows.push(Item { title: read(0, i.to_i64()), artist: read(1, i.to_i64()), number: read(14, i.to_i64()) })
+            s.rows.push(Item { title: read(0, i.to_i64()), artist: read(1, i.to_i64()), liked: s.page == 2 && Host.value(-1 - i.to_i64()) != 0, number: read(14, i.to_i64()) })
             if s.page == 2 && Host.value(100 + i.to_i64()) == 1 { s.song_index = i.to_i64() }
         }
         for i in 0..Host.value(3).to_u64() { s.queue.push(Item { title: read(2, i.to_i64()), artist: read(17, i.to_i64()), number: read(14, i.to_i64()) }) }
     }
-    if !s.timer && (s.busy || s.playing) {
+    if s.page == 1 && s.offset >= s.rows.len() { s.offset = 0 }
+    let buf = [0u8; 147456]
+    for slot in 0..10 {
+        let row = if s.page == 1 && s.shelf != 1 && s.shelf != 3 { (s.offset + slot).to_i64() } else { -1 }
+        let status = Host.art(slot.to_i64(),row,mut buf)
+        if status != 0 || s.page == 0 {
+            let old = s.images[slot].to_u64()
+            if old != 0 { let _ = ui.WindowHost.release_image(s.window,old) }
+            s.images[slot] = if status > 0 { ui.WindowHost.image(s.window,0,buf,192,192).to_u32() } else { 0u32 }
+        }
+    }
+    let pending = s.busy || s.saving || Host.value(17) != 0
+    if !s.timer && (pending || s.playing) {
         s.timer = true
-        c.after(std.time.millis(if s.busy { 60 } else { 250 }), act(0, 0))
+        c.after(std.time.millis(if pending { 60 } else { 250 }), act(0, 0))
     }
 }
 
@@ -118,7 +148,7 @@ pub fn main() -> u8 {
         r.reconcile_windows()
         if !r.is_open(1) { return 2u8 }
         Host.command(0, 0, [])
-        let state = State { checking: Host.value(12) != 0 }
+        let state = State { window: r.window_handle(1), checking: Host.value(12) != 0 }
         if !r.send(mut state, 1, act(1, 0), |mut s, move m, mut c| update(mut s, move m, mut c)) { return 2u8 }
         while r.next(mut state,
             |_s, mut sh| sh.window(1, "Bleets", 960.0, 660.0),
