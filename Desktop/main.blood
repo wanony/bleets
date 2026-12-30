@@ -8,7 +8,7 @@ extern service Host {
 
 struct Msg { op: i64, index: i64 = 0, text: str = "" }
 
-struct Item { title: str, artist: str, art: u64 }
+struct Item { title: str, artist: str, number: str }
 struct State {
     url: str = ""
     saved: bool = false
@@ -23,15 +23,20 @@ struct State {
     queue_open: bool = false
     current: i64 = -1
     progress: f32 = 0.0
-    art: u64 = 0
+    song_index: i64 = -1
+    level: f32 = 0.0
+    duration: str = ""
+    performer: str = ""
+    count: str = ""
+    queue_label: str = "Queue"
+
     title: str = ""
     artist: str = ""
     active: str = ""
     time: str = ""
-    volume: str = ""
     error: str = ""
     rows: Vec<Item> = []
-    queue: Vec<str> = []
+    queue: Vec<Item> = []
 }
 
 fn read(field: i64, index: i64) -> str needs { Host } {
@@ -57,7 +62,7 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
         Host.command(13, if s.api { 1 } else { 0 }, std.bytes.of_str(s.user).view_of())
     } else if m.op == 0 { s.timer = false }
     else {
-        if m.op == 2 { s.search = move m.text }
+        if m.op == 2 { s.search = move m.text; s.queue_open = false }
 
         if m.op != 1 { Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of()) }
     }
@@ -73,24 +78,30 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
         s.search = ""; s.queue_open = false; s.url = ""; s.user = ""; s.api = false
     }
     s.busy = Host.value(1) != 0
+    let previous = s.current
     s.current = Host.value(4)
     s.playing = Host.value(5) != 0
     let duration = Host.value(7)
     s.progress = if duration > 0 { Host.value(6).to_f32() / duration.to_f32() } else { 0.0 }
     s.active = read(4, 0)
     s.time = read(5, 0)
-    s.volume = read(6, 0)
+    s.level = Host.value(8).to_f32() / 10000.0
+    s.duration = read(12, 0)
+    s.performer = read(13, 0)
     s.error = read(7, 0)
-    if refresh {
+    if refresh || s.current != previous {
         s.title = read(3, 0)
         s.artist = read(8, 0)
-        s.art = Host.value(8).to_u64()
+        s.song_index = -1
+        s.queue_label = read(15, 0)
+        s.count = read(16, 0)
         s.rows.clear()
         s.queue.clear()
         for i in 0..Host.value(2).to_u64() {
-            s.rows.push(Item { title: read(0, i.to_i64()), artist: read(1, i.to_i64()), art: Host.value(100 + i.to_i64()).to_u64() })
+            s.rows.push(Item { title: read(0, i.to_i64()), artist: read(1, i.to_i64()), number: read(14, i.to_i64()) })
+            if s.page == 2 && Host.value(100 + i.to_i64()) == 1 { s.song_index = i.to_i64() }
         }
-        for i in 0..Host.value(3).to_u64() { s.queue.push(read(2, i.to_i64())) }
+        for i in 0..Host.value(3).to_u64() { s.queue.push(Item { title: read(2, i.to_i64()), artist: read(17, i.to_i64()), number: read(14, i.to_i64()) }) }
     }
     if !s.timer && (s.busy || s.playing) {
         s.timer = true
@@ -103,14 +114,14 @@ pub fn main() -> u8 {
     provide { ui.WindowHost, Host } {
         let r = ui.app.Runner.open<u64, Msg>()
         defer r.close()
-        r.sh.window(1, "Bleets", 990.0, 690.0)
+        r.sh.window(1, "Bleets", 960.0, 660.0)
         r.reconcile_windows()
         if !r.is_open(1) { return 2u8 }
         Host.command(0, 0, [])
         let state = State { checking: Host.value(12) != 0 }
         if !r.send(mut state, 1, act(1, 0), |mut s, move m, mut c| update(mut s, move m, mut c)) { return 2u8 }
         while r.next(mut state,
-            |_s, mut sh| sh.window(1, "Bleets", 990.0, 690.0),
+            |_s, mut sh| sh.window(1, "Bleets", 960.0, 660.0),
             |_id, s, mut v| draw(s, mut v),
             |mut s, move m, mut c| update(mut s, move m, mut c)) {}
         0u8

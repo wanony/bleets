@@ -36,12 +36,12 @@ import Cocoa
           context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!, atStart: false)
     }
   }
-  w.setContentSize(NSSize(width: 1080, height: 740))
+  w.setContentSize(NSSize(width: 960, height: 660))
   await wait(400)
   handle = ((w.delegate as! NSObject).value(forKey: "shellHandle") as! NSNumber).int64Value
   var labels: Set<String> = []
   func inspect(_ node: NSObject, depth: Int = 0) {
-    guard depth < 7 else { return }
+    guard depth < 12 else { return }
     for key in ["accessibilityLabel", "accessibilityTitle"]
     where node.responds(to: NSSelectorFromString(key)) {
       if let label = node.value(forKey: key) as? String { labels.insert(label) }
@@ -56,16 +56,16 @@ import Cocoa
   inspect(w.contentView!)
   capture("restore")
   await wait(400)
-  click(492, 331)
+  click(450, 294)
   await wait(350)
   capture("api")
   await wait(350)
   inspect(w.contentView!)
   precondition(labels.contains("Enter API key…") && labels.contains("Username"))
-  click(405, 331)
+  click(340, 294)
   await wait(300)
   func submit(_ password: String) async {
-    click(420, 477)
+    click(370, 420)
     await wait(550)
     NSLog(
       "sheet visible %d secure %d", w.attachedSheet?.isVisible == true ? 1 : 0,
@@ -98,7 +98,7 @@ import Cocoa
   capture("grid")
   await wait(350)
   precondition(p.albums.count == 8)
-  click(100, 150)
+  click(90, 84)
   await wait(200)
   key(0, "a")
   key(3, "f")
@@ -106,12 +106,12 @@ import Cocoa
   precondition(p.search == "af" && p.albums.count == 1)
   capture("search")
   await wait(350)
-  click(120, 240)
+  click(327, 180)
   await wait(600)
   precondition(p.songs.count == 4)
   capture("album")
   await wait(350)
-  click(181, 93)
+  click(487, 170)
   await wait(1250)
   precondition(p.playing && p.current == 0 && p.duration == 12 && p.position > 0)
   capture("playing")
@@ -119,8 +119,15 @@ import Cocoa
   inspect(w.contentView!)
   key(49, " ")
   await wait(400)
+  precondition(["Previous", "Next", "Seek", "Volume"].allSatisfy(labels.contains))
   precondition(labels.contains("Pause") && labels.contains("Play album"))
 
+  precondition(!p.playing)
+  click(304, 621)
+  await wait(350)
+  precondition(p.playing)
+  click(304, 621)
+  await wait(350)
   precondition(!p.playing)
   let paused = p.position
   key(124, "\u{f703}", .option)
@@ -128,7 +135,19 @@ import Cocoa
   precondition(abs(p.position - paused - 5) < 0.1)
   capture("paused")
   await wait(350)
-  click(900, 200)
+  click(490, 621)
+  await wait(300)
+  precondition((2...4).contains(p.position))
+  NSLog("seek %.2f", p.position)
+  click(916, 621)
+  await wait(300)
+  precondition((0.65...0.90).contains(p.volume) && p.audio?.volume == p.volume)
+  NSLog("volume %.2f", p.volume)
+  click(80, 212)
+  await wait(350)
+  capture("wide-queue")
+  await wait(300)
+  click(380, 183)
   await wait(500)
   precondition(p.current == 1)
   key(124, "\u{f703}", .command)
@@ -137,6 +156,8 @@ import Cocoa
   key(123, "\u{f702}", .command)
   await wait(500)
   precondition(p.current == 1)
+  key(53, "\u{1b}")
+  await wait(300)
   w.setContentSize(NSSize(width: 540, height: 525))
   await wait(500)
   capture("compact")
@@ -149,7 +170,7 @@ import Cocoa
   await wait(350)
   precondition(value(0) == 0 && value(3) == 0 && !p.playing)
   precondition((try! Account.read()) == nil && Fixture.pings == 3)
-  w.setContentSize(NSSize(width: 1080, height: 740))
+  w.setContentSize(NSSize(width: 960, height: 660))
   await wait(400)
   capture("connect")
   await wait(350)

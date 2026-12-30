@@ -29,6 +29,8 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
   case 7: p.advance(index)
   case 8: p.seek(min(p.duration, max(0, p.position + Double(i))))
   case 9: p.volume = min(1, max(0, p.volume + Float(i) / 10))
+  case 14: p.seek(p.duration * Double(min(10000, max(0, i))) / 10000)
+  case 15: p.volume = Float(min(10000, max(0, i))) / 10000
   case 10:
     address = ""
     issue = ""
@@ -50,15 +52,15 @@ public func value(_ field: Int64) -> Int64 {
   case 5: return p.playing ? 1 : 0
   case 6: return Int64(p.position * 1000)
   case 7: return Int64(p.duration * 1000)
-  case 8: return art(p.album)
+  case 8: return Int64((p.volume * 10000).rounded())
   case 10: return p.hasSavedAccount ? 1 : 0
   case 11: return p.account.mode == .apiKey ? 1 : 0
   #if CHECK
     case 9: return handle
     case 12: return 1
   #endif
-  case 100... where p.albums.indices.contains(Int(field - 100)):
-    return art(p.albums[Int(field - 100)])
+  case 100... where p.songs.indices.contains(Int(field - 100)):
+    return p.songs[Int(field - 100)].id == p.active?.id ? 1 : 0
   default: return 0
   }
 }
@@ -77,7 +79,13 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
   case 1: s = row?.artist ?? ""
   case 3: s = p.album?.label ?? "Recently added"
   case 4: s = p.active?.label ?? "Nothing playing"
-  case 5: s = "\(clock(p.position))   /   \(clock(p.duration))"
+  case 5: s = clock(p.position)
+  case 12: s = clock(p.duration)
+  case 13: s = p.active?.artist ?? ""
+  case 14: s = String(format: "%02d", Int(index) + 1)
+  case 15: s = "Queue   \(p.queue.count)"
+  case 16: s = "\(p.songs.count) tracks"
+  case 17: s = p.queue.indices.contains(Int(index)) ? p.queue[Int(index)].artist ?? "" : ""
   case 6: s = "\(Int((p.volume * 100).rounded()))%"
   case 7:
     s = !issue.isEmpty ? issue : p.error?.rawValue ?? (p.audioError ? Failure.audio.rawValue : "")
@@ -133,8 +141,4 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
       : Account(base: base, username: username, password: secret.stringValue)
     player.connect()
   }
-}
-
-private func art(_ record: Record?) -> Int64 {
-  (record?.id ?? "").utf8.reduce(0) { ($0 + Int64($1)) % 8 }
 }
