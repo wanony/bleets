@@ -443,6 +443,8 @@
           <dd>Previous / next track</dd>
           <dt><kbd>&#8997;&larr;</kbd> / <kbd>&#8997;&rarr;</kbd></dt>
           <dd>Seek five seconds</dd>
+          <dt><kbd>&#8997;&#8984;B</kbd></dt>
+          <dd>Toggle menu bar controls</dd>
         </dl>
       </div>
       <div class="panel">
@@ -452,6 +454,21 @@
         </p>
       </div>
     </div>
+    <figure style="margin-top:1rem;">
+      <img
+        src="./desktop/menubar-playing.png"
+        alt="Compact Bleets macOS menu bar controls displaying fictional track Afterglow / Test 1 by Studio A alongside previous, pause, and next buttons."
+        style="width:auto;max-width:100%;height:auto;"
+      >
+      <figcaption>
+        <strong>Optional menu bar controls (offline fixture data).</strong>
+        Shows the current track (with optional artist) and non-activating transport controls; clicking the track area brings the existing window to the front. Hidden while signed out or stopped by default.
+        More states:
+        <a href="./desktop/menubar-paused.png">Paused</a> ·
+        <a href="./desktop/menubar-long-title.png">Long title</a> ·
+        <a href="./desktop/menubar-stopped.png">Stopped</a>
+      </figcaption>
+    </figure>
   </section>
 
   <section id="build">
@@ -497,6 +514,7 @@ cd bleets
       <li><strong><a href="https://github.com/wanony/bleets/blob/main/Desktop/views.blood"><code>Desktop/views.blood</code></a>:</strong> Blood desktop UI layout and interaction.</li>
       <li><strong><a href="https://github.com/wanony/bleets/blob/main/core/lib.blood"><code>core/lib.blood</code></a>:</strong> Subsonic response parsing, cache, and queue rules.</li>
       <li><strong><a href="https://github.com/wanony/bleets/blob/main/Host/Adapter.swift"><code>Host/Adapter.swift</code></a>:</strong> Swift adapter bridging Blood to <a href="https://github.com/wanony/bleets/blob/main/App/Server.swift"><code>App/Server.swift</code></a> (<code>URLSession</code> and Keychain) and <a href="https://github.com/wanony/bleets/blob/main/App/Player.swift"><code>App/Player.swift</code></a> (<code>AVFoundation</code> playback).</li>
+      <li><strong><a href="https://github.com/wanony/bleets/blob/main/Host/MenuBar.swift"><code>Host/MenuBar.swift</code></a>:</strong> Optional macOS status bar adapter with compact now-playing controls.</li>
       <li><strong>SwiftUI fallback:</strong> <a href="https://github.com/wanony/bleets/blob/main/App/Window.swift"><code>App/Window.swift</code></a> via <code>./build.sh</code> (checks via <code>./build.sh check</code>).</li>
     </ul>
     <p class="note-small">

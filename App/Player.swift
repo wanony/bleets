@@ -181,6 +181,7 @@ import SwiftUI
   func stop() {
     playTask?.cancel()
     timer?.invalidate()
+    timer = nil
     audio?.stop()
     audio = nil
     playing = false
@@ -215,6 +216,7 @@ import SwiftUI
       return
     }
     timer?.invalidate()
+    timer = nil
     if playing {
       audio.pause()
       playing = false

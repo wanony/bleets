@@ -340,6 +340,8 @@ private struct MenuBarSnapshot: Equatable {
     }
   }
 
+  override func mouseDown(with event: NSEvent) {}
+
   func configure(_ snapshot: MenuBarSnapshot) -> CGFloat {
     let font = NSFont.menuBarFont(ofSize: 12)
     let paragraph = NSMutableParagraphStyle()
@@ -650,18 +652,6 @@ private struct MenuBarSnapshot: Equatable {
     #if !CHECK
       item.autosaveName = "BleetsNowPlaying"
       item.behavior = .removalAllowed
-      visibilityObservation = item.observe(\.isVisible, options: [.new]) { [weak self] _, change in
-        Task { @MainActor [weak self] in
-          guard let self, !self.programmaticVisibilityChange, change.newValue == false else {
-            return
-          }
-          self.prefs.enabled = false
-          self.prefs.save()
-          self.removeStatusItem()
-          self.lastSnapshot = self.makeSnapshot()
-          self.updateMenuStates()
-        }
-      }
     #endif
     if let button = item.button {
       button.title = ""
@@ -674,6 +664,21 @@ private struct MenuBarSnapshot: Equatable {
       barView.autoresizingMask = [.height]
       button.addSubview(barView)
       button.setAccessibilityChildren([barView])
+    }
+    programmaticVisibilityChange = true
+    item.isVisible = true
+    programmaticVisibilityChange = false
+    visibilityObservation = item.observe(\.isVisible, options: [.new]) { [weak self] _, change in
+      guard Thread.isMainThread, change.newValue == false else { return }
+      MainActor.assumeIsolated {
+        guard let self, !self.programmaticVisibilityChange, self.lastSnapshot?.visible == true
+        else { return }
+        self.prefs.enabled = false
+        self.prefs.save()
+        self.removeStatusItem()
+        self.lastSnapshot = self.makeSnapshot()
+        self.updateMenuStates()
+      }
     }
     statusItem = item
     return item

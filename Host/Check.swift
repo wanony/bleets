@@ -349,7 +349,7 @@ import Cocoa
   NSLog("menubar step: pause click (wasActive=%d)", wasActiveBeforeClick ? 1 : 0)
   clickBarControl(menuBar.playPauseControl)
   await wait(300)
-  precondition(!p.playing && p.timer?.isValid != true, "Expected paused and idle timer")
+  precondition(!p.playing && p.timer == nil, "Expected paused and cleared idle timer")
   precondition(menuBar.playPauseControl.accessibilityLabel() == "Play")
   precondition(menuBar.activationCount == 0 && !w.isKeyWindow)
   if !wasActiveBeforeClick { precondition(!NSApp.isActive) }
@@ -406,9 +406,37 @@ import Cocoa
     }
   }
 
-  // Verify clicking track area brings existing window front without duplicating windows.
-  NSLog("menubar step: bring window front")
+  // Verify native View menu items and shortcut.
+  guard let viewMenu = NSApp.mainMenu?.items.first(where: { $0.submenu?.title == "View" })?.submenu
+  else { preconditionFailure("Missing View menu") }
+  guard let toggleItem = viewMenu.item(withTitle: "Show Menu Bar Controls") else {
+    preconditionFailure("Missing Show Menu Bar Controls item")
+  }
+  precondition(
+    toggleItem.keyEquivalent == "b"
+      && toggleItem.keyEquivalentModifierMask == [.command, .option],
+    "Unexpected shortcut for Show Menu Bar Controls")
+  precondition(viewMenu.item(withTitle: "Show Artist in Menu Bar") != nil)
+  precondition(viewMenu.item(withTitle: "Hide Menu Bar Controls When Stopped") != nil)
+
+  // Verify clicking track area brings existing window front from inactive/ordered-back state.
   let originalWindowId = ObjectIdentifier(w)
+  NSLog("menubar step: bring window front (ordered back)")
+  NSApp.deactivate()
+  w.orderBack(nil)
+  await wait(250)
+  requireBar(!w.isKeyWindow, "Expected window not key before ordered-back track click")
+  menuBar.activationCount = 0
+  clickBarControl(menuBar.trackControl)
+  for _ in 0..<20 where !w.isVisible { await wait(100) }
+  let orderedBackWindows = NSApp.windows.filter { $0.canBecomeMain && $0.sheetParent == nil }
+  requireBar(menuBar.activationCount == 1, "Expected activationCount == 1 from ordered back")
+  requireBar(
+    orderedBackWindows.count == 1 && ObjectIdentifier(orderedBackWindows[0]) == originalWindowId,
+    "Expected single original window from ordered back")
+
+  // Verify clicking track area brings existing window front from miniaturized state.
+  NSLog("menubar step: bring window front (miniaturized)")
   w.miniaturize(nil)
   for _ in 0..<20 where !w.isMiniaturized { await wait(100) }
   NSLog(
@@ -432,14 +460,28 @@ import Cocoa
     mainWindows.count == 1 && ObjectIdentifier(mainWindows[0]) == originalWindowId,
     "Expected single original main window, got \(mainWindows.count)")
 
-  // Verify stopped state, hideWhenStopped, and enabled toggle.
-  NSLog("menubar step: stopped state")
+  // Verify stopped state, KVO regression guard (programmatic hide keeps prefsEnabled), hideWhenStopped, and enabled toggle.
+  NSLog("menubar step: stopped state + KVO regression")
   p.current = 3
   p.advance(1)
   await wait(200)
   menuBar.syncNow()
-  requireBar(p.current == -1 && !p.playing && p.timer?.isValid != true, "Expected stopped idle player")
+  await wait(150)
+  requireBar(p.current == -1 && !p.playing && p.timer == nil, "Expected stopped idle player with nil timer")
   requireBar(!menuBar.isVisible, "Expected menu bar hidden when stopped by default")
+  requireBar(menuBar.prefsEnabled, "Programmatic hide must not disable prefs.enabled")
+
+  // Replaying after programmatic hide must make the menu bar reappear.
+  p.play(0)
+  for _ in 0..<20 where !(p.current == 0 && p.playing) { await wait(100) }
+  menuBar.syncNow()
+  requireBar(menuBar.isVisible, "Expected menu bar to reappear on replay after programmatic hide")
+  p.current = 3
+  p.advance(1)
+  await wait(200)
+  menuBar.syncNow()
+  requireBar(p.current == -1 && !p.playing && p.timer == nil && !menuBar.isVisible, "Expected stopped hidden again")
+  requireBar(menuBar.prefsEnabled, "Second programmatic hide must not disable prefs.enabled")
 
   menuBar.toggleHideWhenStopped(nil)
   requireBar(menuBar.isVisible, "Expected menu bar visible with hideWhenStopped=false")
