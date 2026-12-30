@@ -2,6 +2,8 @@
 
 A native macOS player for your [Navidrome](https://www.navidrome.org/) library, built with [Blood](https://blood-lang.org/). Browse recent additions, search by album title and keep playback controls in reach as you browse.
 
+**Project page:** [wanony.github.io/bleets](https://wanony.github.io/bleets/)
+
 ![Bleets playing the first track of Afterglow, with album search, queue navigation and playback controls](docs/desktop/playing.png)
 
 <p>
