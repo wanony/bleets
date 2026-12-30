@@ -40,4 +40,4 @@ The fixture rejects restore and a manually submitted password with HTTP 200 and 
 
 Captures in `build/desktop-check/` include [sign-in](../docs/desktop/connect.png), [API key](../docs/desktop/api.png), [empty native sheet](../docs/desktop/secure.png), [rejection](../docs/desktop/rejected.png), [library](../docs/desktop/grid.png), [search](../docs/desktop/search.png), [album](../docs/desktop/album.png), [playing](../docs/desktop/playing.png), [paused](../docs/desktop/paused.png), [queue](../docs/desktop/wide-queue.png), [compact player](../docs/desktop/compact.png) and [compact queue](../docs/desktop/queue.png). The check captures the sheet before entering any dummy value.
 
-The previous desktop build was used to sign in to Navidrome. The new library endpoints, live restore and real playback still need on-server validation. No Windows or Linux host is included.
+Live Navidrome sign-in was confirmed on the earlier desktop build. The installed library build restored that account and displayed eight distinct album covers. Real playback, favourite writes and playlist playback still need on-server validation. No Windows or Linux host is included.

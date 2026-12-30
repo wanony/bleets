@@ -1,19 +1,21 @@
 # Bleets
 
-A native macOS player for your [Navidrome](https://www.navidrome.org/) library, built with [Blood](https://blood-lang.org/). Browse recent additions, search by album title and keep playback controls in reach as you browse.
+A native macOS player for your [Navidrome](https://www.navidrome.org/) library, built with [Blood](https://blood-lang.org/). Explore albums and artists, play server playlists and keep favourite albums and tracks in sync with Navidrome.
 
 **Project page:** [wanony.github.io/bleets](https://wanony.github.io/bleets/)
 
-![Bleets playing the first track of Afterglow, with album search, queue navigation and playback controls](docs/desktop/playing.png)
+![Album artwork, numbered tracks and playback controls in Bleets](docs/library/playing.png)
 
 <p>
-  <a href="docs/desktop/grid.png"><img src="docs/desktop/grid.png" width="57%" alt="Recently added albums in the Blood desktop library"></a>
-  <a href="docs/desktop/compact.png"><img src="docs/desktop/compact.png" width="40%" alt="Compact player with the second track selected"></a>
+  <a href="docs/library/grid.png"><img src="docs/library/grid.png" width="57%" alt="Recently added albums in the Blood desktop library"></a>
+  <a href="docs/library/compact.png"><img src="docs/library/compact.png" width="40%" alt="Compact player with playback controls"></a>
 </p>
 
-*Captured in the running offline check app with fictional albums, placeholder vinyl sleeves and a generated test signal.* [Sign-in](docs/desktop/connect.png) · [Queue](docs/desktop/wide-queue.png)
+*The offline check app uses fictional albums, generated artwork and a test signal.* [Favourites](docs/library/favourites.png) · [Tracks](docs/library/liked-tracks.png) · [Playlist](docs/library/playlist.png) · [Sign-in](docs/desktop/connect.png)
 
-**Early build.** Tested on Apple silicon macOS with local fixtures. Live Navidrome sign-in and playback remain unverified. Each track buffers in full before playback, so larger files take longer to start and use more memory.
+Bleets loads cover thumbnails directly from your server and shows a vinyl sleeve when artwork is unavailable. Browse eight albums at a time within the first 100 recent additions or search results. **Recently played** shows the server’s history. Bleets doesn’t submit listening history. Hearts update favourites on the server. Playlists are read-only.
+
+**Playback limitation** — Each track downloads in full before playback, so larger files take longer to start and use more memory. Sign-in, saved login restoration and real album artwork have been verified with Navidrome on Apple silicon macOS. Playback and favourite changes have been tested with offline fixtures.
 
 ## Build and run
 
