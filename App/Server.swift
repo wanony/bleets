@@ -134,6 +134,7 @@ enum Failure: String, Error {
 struct Record: Decodable, Identifiable {
   let id: String
   let name, title, artist, coverArt: String?
+  let starred: String?
   var label: String { name ?? title ?? "Untitled" }
 }
 final class Direct: NSObject, URLSessionTaskDelegate {
@@ -174,7 +175,7 @@ final class Server {
       if (300..<400).contains(http.statusCode) { throw Failure.address }
       throw [401, 403].contains(http.statusCode) ? Failure.rejected : Failure.network
     }
-    if method == "getCoverArt" {
+    if method == "getCoverArt", http.value(forHTTPHeaderField: "Cache-Control")?.lowercased().contains("no-store") != true {
       cache.setObject(data as NSData, forKey: cacheKey, cost: data.count)
     }
     return data
@@ -192,6 +193,10 @@ final class Server {
     if n == -2 { return [] }
     guard n > 0 else { throw Failure.invalid }
     if mode == 0 { return [] }
+    if mode == 4 {
+      struct Group: Decodable { let artist: [Record] }
+      return try JSONDecoder().decode([Group].self, from: Data(out.prefix(Int(n)))).flatMap(\.artist)
+    }
     guard let rows = try? JSONDecoder().decode([Record].self, from: Data(out.prefix(Int(n)))) else {
       throw Failure.invalid
     }

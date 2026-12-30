@@ -56,6 +56,34 @@ import SwiftUI
       } catch { if !Task.isCancelled { self.error = error as? Failure ?? .network } }
     }
   }
+  enum Shelf: Int { case albums, artists, favourites, playlists, recent, tracks, artist }
+  var shelf = Shelf.albums
+  var artist: Record?
+  var changes = [String: Bool]()
+  var saving: Task<Void, Never>?
+  var saveFailed = false
+  func starred(_ row: Record, album: Bool) -> Bool {
+    changes[(album ? "a" : "s") + row.id] ?? (row.starred != nil)
+  }
+  func toggleStar(_ row: Record, album: Bool) {
+    guard let server, saving == nil else { return }
+    let key = (album ? "a" : "s") + row.id
+    let old = changes[key]
+    let next = !starred(row, album: album)
+    changes[key] = next
+    saveFailed = false
+    saving = Task {
+      defer { if !Task.isCancelled { saving = nil } }
+      do {
+        _ = try await server.records(next ? "star" : "unstar", 0, [album ? "albumId" : "id": row.id])
+        try Task.checkCancellation()
+        pages.removeAll()
+        if self.album == nil && (shelf == .tracks || shelf == .favourites) { load(refresh: true) }
+      } catch {
+        if !Task.isCancelled { changes[key] = old; saveFailed = true }
+      }
+    }
+  }
   func logout() {
     do {
       try Account.forget()
@@ -65,6 +93,12 @@ import SwiftUI
       return
     }
     fetch?.cancel()
+    saving?.cancel()
+    saving = nil
+    saveFailed = false
+    changes = [:]
+    shelf = .albums
+    artist = nil
     stop()
     current = -1
     queue = []
@@ -86,19 +120,32 @@ import SwiftUI
     error = nil
     busy = true
     let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
-    let key = detail.map { "album/" + $0.id } ?? "list/" + q
+    let section = shelf
+    let key = String(section.rawValue) + "/" + (detail.map { "album/" + $0.id } ?? "list/" + q)
+    let trackList = detail != nil || section == .tracks
     if detail == nil { albums = [] }
     fetch = Task {
       defer { if !Task.isCancelled { busy = false } }
       do {
         let rows: [Record]
-        if !refresh, let (date, hit) = pages[key],
+        if section == .albums, !refresh, let (date, hit) = pages[key],
           bleets_fresh(Int64(-date.timeIntervalSinceNow), !q.isEmpty)
         {
           rows = hit
         } else {
           if let detail {
-            rows = try await server.records("getAlbum", 2, ["id": detail.id])
+            rows = try await server.records(section == .playlists ? "getPlaylist" : "getAlbum",
+              section == .playlists ? 7 : 2, ["id": detail.id])
+          } else if section == .artists {
+            rows = try await server.records("getArtists", 4)
+          } else if section == .artist, let artist {
+            rows = try await server.records("getArtist", 5, ["id": artist.id])
+          } else if section == .playlists {
+            rows = try await server.records("getPlaylists", 6)
+          } else if section == .favourites || section == .tracks {
+            rows = try await server.records("getStarred2", section == .tracks ? 9 : 8)
+          } else if section == .recent {
+            rows = try await server.records("getAlbumList2", 1, ["type":"recent","size":"100"])
           } else if q.isEmpty {
             rows = try await server.records("getAlbumList2", 1, ["type": "newest", "size": "100"])
           } else {
@@ -108,9 +155,9 @@ import SwiftUI
           }
           try Task.checkCancellation()
           if pages.count >= 24 { pages.removeAll() }
-          pages[key] = (Date(), rows)
+          if section == .albums { pages[key] = (Date(), rows) }
         }
-        if detail == nil { albums = rows } else { songs = rows }
+        if trackList { songs = rows } else { albums = rows }
       } catch { if !Task.isCancelled { self.error = error as? Failure ?? .network } }
     }
   }
