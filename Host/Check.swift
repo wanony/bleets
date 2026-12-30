@@ -53,6 +53,8 @@ import Cocoa
     }
   }
   precondition(p.error == .rejected && p.server == nil && Fixture.pings == 1)
+  menuBar.syncNow()
+  precondition(!menuBar.isVisible)
   inspect(w.contentView!)
   capture("restore")
   await wait(400)
@@ -95,6 +97,8 @@ import Cocoa
   precondition(Fixture.pings == 2)
   await submit("correct")
   precondition(Fixture.pings == 3 && (try! Account.read())?.password == "correct")
+  menuBar.syncNow()
+  precondition(!menuBar.isVisible)
   capture("grid")
   await wait(350)
   precondition(p.albums.count == 10 && value(18) == 6 && value(19) == 1)
@@ -275,8 +279,189 @@ import Cocoa
   await wait(400)
   capture("queue")
   await wait(400)
+  // --- Menu bar controller end-to-end checks ---
+  func barLabels(_ node: NSObject, depth: Int = 0) -> Set<String> {
+    var found = Set<String>()
+    guard depth < 6 else { return found }
+    if node.responds(to: NSSelectorFromString("accessibilityLabel")),
+      let text = node.value(forKey: "accessibilityLabel") as? String, !text.isEmpty
+    {
+      found.insert(text)
+    }
+    if node.responds(to: NSSelectorFromString("accessibilityChildren")),
+      let children = node.value(forKey: "accessibilityChildren") as? [NSObject]
+    {
+      for child in children { found.formUnion(barLabels(child, depth: depth + 1)) }
+    }
+    return found
+  }
+  func clickBarControl(_ control: NSButton) {
+    guard let win = menuBar.statusWindow else {
+      preconditionFailure("Status item window missing")
+    }
+    let center = control.convert(
+      NSPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
+    let hit = win.contentView?.hitTest(center)
+    precondition(
+      hit === control || hit?.isDescendant(of: control) == true,
+      "Expected hit on \(control.accessibilityLabel() ?? ""), got \(String(describing: hit))")
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      let ev = NSEvent.mouseEvent(
+        with: type, location: center, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: win.windowNumber, context: nil,
+        eventNumber: 1, clickCount: 1, pressure: 1)!
+      win.sendEvent(ev)
+    }
+  }
+  p.play(0)
+  for _ in 0..<20 where !(p.playing && p.current == 0) { await wait(100) }
+  precondition(p.playing && p.current == 0)
+  menuBar.syncNow()
+  await wait(250)
+  precondition(menuBar.isVisible)
+  precondition(menuBar.itemWidth > 120 && menuBar.itemWidth <= 280)
+  precondition(menuBar.displayedText.contains("Afterglow / Test 1"))
+  precondition(menuBar.displayedText.contains("Studio A"))
+  precondition(menuBar.playPauseControl.accessibilityLabel() == "Pause")
+  if let a11yRoot = menuBar.statusAccessibilityRoot {
+    let found = barLabels(a11yRoot)
+    NSLog("menubar a11y labels: %@", Array(found).sorted().joined(separator: " | "))
+    precondition(found.contains("Previous track"), "Missing Previous track in status item a11y")
+    precondition(found.contains("Pause"), "Missing Pause in status item a11y")
+    precondition(found.contains("Next track"), "Missing Next track in status item a11y")
+    precondition(
+      found.contains(where: { $0.hasPrefix("Show Bleets:") }),
+      "Missing Track button in status item a11y")
+  } else {
+    preconditionFailure("Status item accessibility root missing")
+  }
+  try! menuBar.captureBar(to: dir.appendingPathComponent("menubar-playing.png"))
+
+  // Verify transport controls work without activating Bleets.
+  NSApp.deactivate()
+  w.orderBack(nil)
+  await wait(250)
+  precondition(!w.isKeyWindow, "Window stayed key after deactivate")
+  let wasActiveBeforeClick = NSApp.isActive
+  menuBar.activationCount = 0
+
+  NSLog("menubar step: pause click (wasActive=%d)", wasActiveBeforeClick ? 1 : 0)
+  clickBarControl(menuBar.playPauseControl)
+  await wait(300)
+  precondition(!p.playing && p.timer?.isValid != true, "Expected paused and idle timer")
+  precondition(menuBar.playPauseControl.accessibilityLabel() == "Play")
+  precondition(menuBar.activationCount == 0 && !w.isKeyWindow)
+  if !wasActiveBeforeClick { precondition(!NSApp.isActive) }
+  try! menuBar.captureBar(to: dir.appendingPathComponent("menubar-paused.png"))
+
+  NSLog("menubar step: play a11y press")
+  precondition(menuBar.playPauseControl.accessibilityPerformPress())
+  for _ in 0..<20 where !p.playing { await wait(100) }
+  precondition(p.playing && menuBar.activationCount == 0 && !w.isKeyWindow)
+  if !wasActiveBeforeClick { precondition(!NSApp.isActive) }
+
+  NSLog("menubar step: next click")
+  clickBarControl(menuBar.nextControl)
+  for _ in 0..<20 where !(p.current == 1 && p.playing) { await wait(100) }
+  menuBar.syncNow()
+  precondition(p.current == 1 && menuBar.displayedText.contains("Afterglow / Test 2"))
+  precondition(menuBar.activationCount == 0 && !w.isKeyWindow)
+  if !wasActiveBeforeClick { precondition(!NSApp.isActive) }
+
+  NSLog("menubar step: previous click")
+  clickBarControl(menuBar.previousControl)
+  for _ in 0..<20 where !(p.current == 0 && p.playing) { await wait(100) }
+  menuBar.syncNow()
+  precondition(p.current == 0 && menuBar.displayedText.contains("Afterglow / Test 1"))
+  precondition(menuBar.activationCount == 0 && !w.isKeyWindow)
+  if !wasActiveBeforeClick { precondition(!NSApp.isActive) }
+
+  // Verify long title truncation drops artist and stays bounded.
+  NSLog("menubar step: long title")
+  p.play(3)
+  for _ in 0..<20 where !(p.current == 3 && p.playing) { await wait(100) }
+  menuBar.syncNow()
+  precondition(menuBar.displayedText.hasSuffix("…"))
+  precondition(!menuBar.displayedText.contains("Studio A"))
+  precondition(menuBar.itemWidth <= 280)
+  try! menuBar.captureBar(to: dir.appendingPathComponent("menubar-long-title.png"))
+
+  // Verify View menu configuration toggles.
+  NSLog("menubar step: view menu toggles")
+  p.play(0)
+  for _ in 0..<20 where !(p.current == 0 && p.playing) { await wait(100) }
+  menuBar.syncNow()
+  let widthWithArtist = menuBar.itemWidth
+  menuBar.toggleShowArtist(nil)
+  precondition(!menuBar.displayedText.contains("Studio A"))
+  precondition(menuBar.itemWidth < widthWithArtist)
+  menuBar.toggleShowArtist(nil)
+  precondition(menuBar.displayedText.contains("Studio A"))
+
+  func requireBar(_ ok: Bool, _ msg: String) {
+    if !ok {
+      NSLog("MENUBAR CHECK FAILED: %@", msg)
+      preconditionFailure(msg)
+    }
+  }
+
+  // Verify clicking track area brings existing window front without duplicating windows.
+  NSLog("menubar step: bring window front")
+  let originalWindowId = ObjectIdentifier(w)
+  w.miniaturize(nil)
+  for _ in 0..<20 where !w.isMiniaturized { await wait(100) }
+  NSLog(
+    "menubar before track click: mini=%d vis=%d active=%d",
+    w.isMiniaturized ? 1 : 0, w.isVisible ? 1 : 0, NSApp.isActive ? 1 : 0)
+  requireBar(w.isMiniaturized, "Window did not miniaturize within 2.0s")
+  menuBar.activationCount = 0
+  clickBarControl(menuBar.trackControl)
+  for _ in 0..<20 where w.isMiniaturized || !w.isVisible { await wait(100) }
+  let mainWindows = NSApp.windows.filter { $0.canBecomeMain && $0.sheetParent == nil }
+  NSLog(
+    "menubar after track click: count=%d mini=%d vis=%d mainCount=%d",
+    menuBar.activationCount, w.isMiniaturized ? 1 : 0, w.isVisible ? 1 : 0, mainWindows.count)
+  if mainWindows.count != 1 {
+    let classes = mainWindows.map { NSStringFromClass(type(of: $0)) }.joined(separator: ", ")
+    NSLog("menubar main windows: %@", classes)
+  }
+  requireBar(menuBar.activationCount == 1, "Expected activationCount == 1, got \(menuBar.activationCount)")
+  requireBar(!w.isMiniaturized && w.isVisible, "Expected window deminiaturized and visible")
+  requireBar(
+    mainWindows.count == 1 && ObjectIdentifier(mainWindows[0]) == originalWindowId,
+    "Expected single original main window, got \(mainWindows.count)")
+
+  // Verify stopped state, hideWhenStopped, and enabled toggle.
+  NSLog("menubar step: stopped state")
+  p.current = 3
+  p.advance(1)
+  await wait(200)
+  menuBar.syncNow()
+  requireBar(p.current == -1 && !p.playing && p.timer?.isValid != true, "Expected stopped idle player")
+  requireBar(!menuBar.isVisible, "Expected menu bar hidden when stopped by default")
+
+  menuBar.toggleHideWhenStopped(nil)
+  requireBar(menuBar.isVisible, "Expected menu bar visible with hideWhenStopped=false")
+  requireBar(menuBar.displayedText == "Stopped", "Expected Stopped text, got \(menuBar.displayedText)")
+  requireBar(menuBar.transportHidden && menuBar.itemWidth <= 120, "Expected compact stopped layout")
+  try! menuBar.captureBar(to: dir.appendingPathComponent("menubar-stopped.png"))
+
+  menuBar.toggleEnabled(nil)
+  requireBar(!menuBar.isVisible, "Expected menu bar hidden when disabled")
+
+  // Re-enable with hideWhenStopped == false to confirm Disconnect always hides.
+  menuBar.toggleEnabled(nil)
+  requireBar(menuBar.isVisible, "Expected menu bar visible after re-enable")
+
+  w.setContentSize(NSSize(width: 540, height: 525))
+  w.makeKeyAndOrderFront(nil)
+  await wait(350)
+  // --- End menu bar checks ---
   click(467, 35)
   await wait(350)
+  menuBar.syncNow()
+  precondition(!menuBar.isVisible)
   precondition(value(0) == 0 && value(3) == 0 && !p.playing)
   precondition((try! Account.read()) == nil && Fixture.pings == 3 && value(18) == 0)
   w.setContentSize(NSSize(width: 960, height: 660))

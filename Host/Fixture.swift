@@ -93,8 +93,12 @@ final class Fixture: URLProtocol {
     }
     func songs(_ i: Int) -> [[String: String]] {
       (1...4).map { n in
+        let title =
+          (i == 0 && n == 4)
+          ? "Afterglow / Extended Signal Calibration Study (Midnight Studio Take)"
+          : "\(names[i])  /  Test \(n)"
         var row = [
-          "id": "\(i)-\(n)", "title": "\(names[i])  /  Test \(n)", "artist": artists[i % 4],
+          "id": "\(i)-\(n)", "title": title, "artist": artists[i % 4],
           "coverArt": "art-\(i)",
         ]
         if i == 0 && n == 1 && Self.songStar { row["starred"] = "2026-01-01T00:00:00Z" }

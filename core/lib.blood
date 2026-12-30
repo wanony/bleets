@@ -12,6 +12,167 @@ pub fn fresh(age: i64, searching: bool) -> bool {
     age >= 0 && age < (if searching { 30 } else { 300 })
 }
 
+@export("bleets_menubar_visible")
+pub fn menubar_visible(enabled: bool, connected: bool, has_track: bool, hide_when_stopped: bool) -> bool {
+    enabled && connected && (has_track || !hide_when_stopped)
+}
+
+priv fn trim_incomplete_utf8(buf: [u8], len: u64) -> u64 {
+    let n = len
+    if n == 0 { return 0 }
+    let start = n - 1
+    let cont: u64 = 0
+    while start > 0 && (buf[start] & 0xC0u8) == 0x80u8 && cont < 3 {
+        start -= 1
+        cont += 1
+    }
+    let lead = buf[start]
+    let need: u64 = if lead < 0x80u8 { 1 }
+        else if (lead & 0xE0u8) == 0xC0u8 { 2 }
+        else if (lead & 0xF0u8) == 0xE0u8 { 3 }
+        else if (lead & 0xF8u8) == 0xF0u8 { 4 }
+        else { 0 }
+    let have = n - start
+    if need == 0 || have < need { start } else { n }
+}
+
+priv fn sanitize_text(src: [u8], mut dst: [u8]) -> u64 {
+    let out: u64 = 0
+    let pending_space = false
+    let i: u64 = 0
+    while i < src.len() {
+        let b = src[i]
+        if b <= 0x20u8 || b == 0x7fu8 {
+            if out > 0 { pending_space = true }
+            i += 1
+        } else {
+            let need_space = pending_space
+            let seq_len: u64 = if b < 0x80u8 { 1 }
+                else if (b & 0xE0u8) == 0xC0u8 { 2 }
+                else if (b & 0xF0u8) == 0xE0u8 { 3 }
+                else if (b & 0xF8u8) == 0xF0u8 { 4 }
+                else { 0 }
+            if seq_len == 0 || i + seq_len > src.len() {
+                i += 1
+                continue
+            }
+            let valid = true
+            let k: u64 = 1
+            while k < seq_len {
+                if (src[i + k] & 0xC0u8) != 0x80u8 { valid = false }
+                k += 1
+            }
+            if !valid {
+                i += 1
+                continue
+            }
+            let extra: u64 = if need_space { 1 } else { 0 }
+            if out + extra + seq_len > dst.len() { break }
+            if need_space {
+                dst[out] = 0x20u8
+                out += 1
+            }
+            pending_space = false
+            let j: u64 = 0
+            while j < seq_len {
+                dst[out] = src[i + j]
+                out += 1
+                j += 1
+            }
+            i += seq_len
+        }
+    }
+    trim_incomplete_utf8(dst, out)
+}
+
+priv fn utf8_char_count(src: [u8]) -> u64 {
+    let count: u64 = 0
+    for i in 0..src.len() {
+        if (src[i] & 0xC0u8) != 0x80u8 { count += 1 }
+    }
+    count
+}
+
+priv fn append_bytes(mut dst: [u8], pos: u64, src: [u8]) -> u64 {
+    let avail = if pos < dst.len() { dst.len() - pos } else { 0 }
+    let copy_len = if src.len() < avail { src.len() } else { avail }
+    for i in 0..copy_len { dst[pos + i] = src[i] }
+    trim_incomplete_utf8(dst, pos + copy_len)
+}
+
+priv fn truncate_utf8(src: [u8], max_chars: u64, mut dst: [u8]) -> u64 {
+    if max_chars == 0 || dst.len() == 0 { return 0 }
+    if utf8_char_count(src) <= max_chars {
+        return append_bytes(mut dst, 0, src)
+    }
+    let keep = max_chars - 1
+    let chars: u64 = 0
+    let i: u64 = 0
+    let out: u64 = 0
+    let reserve: u64 = if dst.len() >= 3 { 3 } else { 0 }
+    let limit = dst.len() - reserve
+    while i < src.len() && chars < keep {
+        let b = src[i]
+        let seq_len: u64 = if b < 0x80u8 { 1 }
+            else if (b & 0xE0u8) == 0xC0u8 { 2 }
+            else if (b & 0xF0u8) == 0xE0u8 { 3 }
+            else if (b & 0xF8u8) == 0xF0u8 { 4 }
+            else { 0 }
+        if seq_len == 0 || i + seq_len > src.len() || out + seq_len > limit { break }
+        for j in 0..seq_len {
+            dst[out] = src[i + j]
+            out += 1
+        }
+        chars += 1
+        i += seq_len
+    }
+    while out > 0 && dst[out - 1] == 0x20u8 { out -= 1 }
+    if out + 3 <= dst.len() {
+        dst[out] = 0xE2u8
+        dst[out + 1] = 0x80u8
+        dst[out + 2] = 0xA6u8
+        out += 3
+    }
+    out
+}
+
+@export("bleets_menubar_label")
+pub fn menubar_label(title: [u8], artist: [u8], show_artist: bool, max_chars: i64, mut out: [u8]) -> i64 {
+    if max_chars <= 0 || out.len() == 0 { return 0 }
+    let title_buf = [0u8; 512]
+    let artist_buf = [0u8; 512]
+    let tn = sanitize_text(title, mut title_buf)
+    if tn == 0 {
+        let fallback = std.bytes.of_str("Untitled").view_of()
+        tn = append_bytes(mut title_buf, 0, fallback)
+    }
+    let an = if show_artist { sanitize_text(artist, mut artist_buf) } else { 0 }
+    let t = title_buf[0..tn]
+    let a = artist_buf[0..an]
+    let cap = max_chars.to_u64()
+    let t_chars = utf8_char_count(t)
+    let a_chars = utf8_char_count(a)
+    let sep = [0x20u8, 0xC2u8, 0xB7u8, 0x20u8]
+    if show_artist && a_chars > 0 && t_chars + 3 + a_chars <= cap {
+        let n = append_bytes(mut out, 0, t)
+        n = append_bytes(mut out, n, sep[0..4])
+        n = append_bytes(mut out, n, a)
+        return n.to_i64()
+    }
+    if show_artist && a_chars > 0 && t_chars + 3 + 6 <= cap {
+        let n = append_bytes(mut out, 0, t)
+        n = append_bytes(mut out, n, sep[0..4])
+        let a_cap = cap - t_chars - 3
+        let rem = if n < out.len() { out.len() - n } else { 0 }
+        let a_out = [0u8; 512]
+        let a_limit = if rem < a_out.len() { rem } else { a_out.len() }
+        let m = truncate_utf8(a, a_cap, mut a_out[0..a_limit])
+        n = append_bytes(mut out, n, a_out[0..m])
+        return n.to_i64()
+    }
+    truncate_utf8(t, cap, mut out).to_i64()
+}
+
 priv fn parse(src: [u8], mode: i32, mut out: [u8]) -> i64 fails { std.json.Bad } {
     let root = std.json.Cursor.new(src).field("subsonic-response")?
     if root.field("status")?.as_str()? != "ok" { return -1 }
@@ -62,4 +223,57 @@ test "extract tracks and reject failed authentication" {
     assert response(std.bytes.of_str("{\"subsonic-response\":{\"status\":\"ok\",\"album\":{\"song\":[{}]}}}").view_of(), 2, mut buf) == 4
     assert response(std.bytes.of_str("{\"subsonic-response\":{\"status\":\"failed\"}}").view_of(), 0, mut buf) == -1
     assert response(std.bytes.of_str("{}").view_of(), 0, mut buf) == 0
+}
+
+priv fn bytes_eq(a: [u8], b: str) -> bool {
+    let want = std.bytes.of_str(b).view_of()
+    if a.len() != want.len() { return false }
+    for i in 0..a.len() {
+        if a[i] != want[i] { return false }
+    }
+    true
+}
+
+test "menubar visibility rules" {
+    assert !menubar_visible(false, true, true, false)
+    assert !menubar_visible(true, false, true, false)
+    assert !menubar_visible(true, false, false, false)
+    assert !menubar_visible(true, true, false, true)
+    assert menubar_visible(true, true, false, false)
+    assert menubar_visible(true, true, true, true)
+    assert menubar_visible(true, true, true, false)
+}
+
+test "menubar label formatting and UTF-8 truncation" {
+    let buf = [0u8; 128]
+    // Short title + short artist both fit
+    let n1 = menubar_label(std.bytes.of_str("Afterglow").view_of(), std.bytes.of_str("Studio A").view_of(), true, 32, mut buf)
+    assert n1 > 0 && bytes_eq(buf[0..n1.to_u64()], "Afterglow · Studio A")
+    // Medium title + long artist keeps title intact and truncates artist
+    let n2 = menubar_label(std.bytes.of_str("Soft Focus").view_of(), std.bytes.of_str("The Very Long Ensemble Name").view_of(), true, 24, mut buf)
+    assert n2 > 0 && bytes_eq(buf[0..n2.to_u64()], "Soft Focus · The Very L…")
+    // Long title drops artist and trims trailing space before ellipsis
+    let n3 = menubar_label(std.bytes.of_str("Afterglow / Extended Signal Calibration").view_of(), std.bytes.of_str("Studio A").view_of(), true, 20, mut buf)
+    assert n3 > 0 && bytes_eq(buf[0..n3.to_u64()], "Afterglow / Extende…")
+    let n3b = menubar_label(std.bytes.of_str("Alpha Beta Gamma Delta").view_of(), std.bytes.of_str("Studio A").view_of(), true, 12, mut buf)
+    assert n3b > 0 && bytes_eq(buf[0..n3b.to_u64()], "Alpha Beta…")
+    // show_artist = false hides artist
+    let n4 = menubar_label(std.bytes.of_str("Low Tide").view_of(), std.bytes.of_str("Inlet").view_of(), false, 32, mut buf)
+    assert n4 > 0 && bytes_eq(buf[0..n4.to_u64()], "Low Tide")
+    // Empty/whitespace title falls back to Untitled, collapses whitespace/controls
+    let n5 = menubar_label(std.bytes.of_str("  \t\n  ").view_of(), std.bytes.of_str("Inlet").view_of(), true, 32, mut buf)
+    assert n5 > 0 && bytes_eq(buf[0..n5.to_u64()], "Untitled · Inlet")
+    let n6 = menubar_label(std.bytes.of_str("  One\t\n  Two  ").view_of(), std.bytes.of_str("  A \r\n B ").view_of(), true, 32, mut buf)
+    assert n6 > 0 && bytes_eq(buf[0..n6.to_u64()], "One Two · A B")
+    // Multi-byte UTF-8 never splits mid-codepoint and remains valid UTF-8
+    let n7 = menubar_label(std.bytes.of_str("Café — 夜明けの海辺で").view_of(), std.bytes.of_str("音楽").view_of(), true, 10, mut buf)
+    assert n7 > 0 && std.bytes.to_str(buf[0..n7.to_u64()])? == "Café — 夜明…"
+    // Tiny/zero max_chars edge cases
+    assert menubar_label(std.bytes.of_str("Hi").view_of(), std.bytes.of_str("A").view_of(), true, 0, mut buf) == 0
+    let n8 = menubar_label(std.bytes.of_str("Hello").view_of(), std.bytes.of_str("A").view_of(), true, 1, mut buf)
+    assert n8 > 0 && bytes_eq(buf[0..n8.to_u64()], "…")
+    // Small output buffer never splits multi-byte sequence
+    let tiny = [0u8; 4]
+    let n9 = menubar_label(std.bytes.of_str("夜明け").view_of(), std.bytes.of_str("").view_of(), false, 10, mut tiny)
+    assert n9 == 3 && std.bytes.to_str(tiny[0..n9.to_u64()])? == "夜"
 }

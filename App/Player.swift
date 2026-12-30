@@ -2,7 +2,8 @@ import AVFoundation
 import SwiftUI
 
 @MainActor final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
-  @Published var server: Server?
+  var onPlaybackStateChange: (() -> Void)?
+  @Published var server: Server? { didSet { onPlaybackStateChange?() } }
   @Published var account = Account()
   @Published var hasSavedAccount = false
   @Published var busy = false
@@ -11,14 +12,14 @@ import SwiftUI
   @Published var album: Record?
   @Published var songs: [Record] = []
   @Published var search = ""
-  @Published var queue: [Record] = []
-  @Published var current = -1
-  @Published var playing = false
-  @Published var loading = false
+  @Published var queue: [Record] = [] { didSet { onPlaybackStateChange?() } }
+  @Published var current = -1 { didSet { if oldValue != current { onPlaybackStateChange?() } } }
+  @Published var playing = false { didSet { if oldValue != playing { onPlaybackStateChange?() } } }
+  @Published var loading = false { didSet { if oldValue != loading { onPlaybackStateChange?() } } }
   @Published var position = 0.0
   @Published var duration = 0.0
   @Published var volume: Float = 0.35 { didSet { audio?.volume = volume } }
-  @Published var audioError = false
+  @Published var audioError = false { didSet { if oldValue != audioError { onPlaybackStateChange?() } } }
   var audio: AVAudioPlayer?
   var fetch, playTask: Task<Void, Never>?
   var timer: Timer?

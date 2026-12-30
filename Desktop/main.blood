@@ -12,6 +12,7 @@ struct Msg { op: i64, index: i64 = 0, text: str = "" }
 struct Item { title: str, artist: str, number: str, liked: bool = false }
 struct State {
     window: u64
+    wake_fd: i32 = -1i32
     brand: u32 = 0u32
     images: [u32; 22] = [0u32; 22]
     songs: Vec<Item> = []
@@ -173,10 +174,13 @@ pub fn main() -> u8 {
         r.reconcile_windows()
         if !r.is_open(1) { return 2u8 }
         Host.command(0, 0, [])
-        let state = State { window: r.window_handle(1), checking: Host.value(12) != 0 }
+        let state = State { window: r.window_handle(1), checking: Host.value(12) != 0, wake_fd: Host.value(24).to_i32() }
         if !r.send(mut state, 1, act(1, 0), |mut s, move m, mut c| update(mut s, move m, mut c)) { return 2u8 }
         while r.next(mut state,
-            |_s, mut sh| sh.window(1, "Bleets", 960.0, 660.0),
+            |s, mut sh| {
+                sh.window(1, "Bleets", 960.0, 660.0)
+                if s.wake_fd >= 0i32 { sh.fd(s.wake_fd, act(26, 0)) }
+            },
             |_id, s, mut v| draw(s, mut v),
             |mut s, move m, mut c| update(mut s, move m, mut c)) {}
         0u8

@@ -1,7 +1,46 @@
 import AppKit
+import Darwin
+
+@MainActor private final class WakePipe {
+  let readFd: Int32
+  private let writeFd: Int32
+  private var pending = false
+
+  init() {
+    var fds: [Int32] = [-1, -1]
+    guard pipe(&fds) == 0 else {
+      readFd = -1
+      writeFd = -1
+      return
+    }
+    for fd in fds {
+      _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+      let flags = fcntl(fd, F_GETFL)
+      if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+    }
+    readFd = fds[0]
+    writeFd = fds[1]
+  }
+
+  func signal() {
+    guard writeFd >= 0, !pending else { return }
+    pending = true
+    var byte: UInt8 = 1
+    _ = write(writeFd, &byte, 1)
+  }
+
+  func drain() {
+    guard readFd >= 0 else { return }
+    var buf = [UInt8](repeating: 0, count: 64)
+    while read(readFd, &buf, buf.count) > 0 {}
+    pending = false
+  }
+}
 
 @MainActor private let player = Player()
 @MainActor private var artwork = Artwork()
+@MainActor private let wakePipe = WakePipe()
+@MainActor let menuBar = MenuBarController(player: player)
 @MainActor @_cdecl("desktop_art")
 public func image(_ slot: Int, _ row: Int, _ dst: UnsafeMutablePointer<UInt8>, _ capacity: Int)
   -> Int
@@ -15,27 +54,8 @@ public func image(_ slot: Int, _ row: Int, _ dst: UnsafeMutablePointer<UInt8>, _
     context.clear(CGRect(x: 0, y: 0, width: 192, height: 192))
     context.translateBy(x: 0, y: 192)
     context.scaleBy(x: 1, y: -1)
-    context.setFillColor(red: 0.93, green: 0.13, blue: 0.24, alpha: 1)
-    for rect in [CGRect(x: 10, y: 63, width: 25, height: 62),
-                 CGRect(x: 83.5, y: 68, width: 25, height: 48),
-                 CGRect(x: 157, y: 63, width: 25, height: 62)] {
-      context.addPath(CGPath(roundedRect: rect, cornerWidth: 12.5, cornerHeight: 12.5, transform: nil))
-    }
-    context.fillPath()
-    let fang = CGMutablePath()
-    fang.move(to: CGPoint(x: 45, y: 35))
-    fang.addQuadCurve(to: CGPoint(x: 58.5, y: 22), control: CGPoint(x: 45, y: 22))
-    fang.addQuadCurve(to: CGPoint(x: 72, y: 35), control: CGPoint(x: 72, y: 22))
-    fang.addLine(to: CGPoint(x: 72, y: 111))
-    fang.addCurve(to: CGPoint(x: 65, y: 170), control1: CGPoint(x: 54, y: 128), control2: CGPoint(x: 56, y: 151))
-    fang.addCurve(to: CGPoint(x: 45, y: 111), control1: CGPoint(x: 51, y: 148), control2: CGPoint(x: 45, y: 129))
-    fang.closeSubpath()
-    context.addPath(fang)
-    context.fillPath()
-    context.translateBy(x: 192, y: 0)
-    context.scaleBy(x: -1, y: 1)
-    context.addPath(fang)
-    context.fillPath()
+    drawFangMark(
+      in: context, size: 192, color: CGColor(red: 0.93, green: 0.13, blue: 0.24, alpha: 1))
     return 1
   }
   let p = player
@@ -57,11 +77,19 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
   let text = String(decoding: UnsafeBufferPointer(start: bytes, count: length), as: UTF8.self)
   switch op {
   case 0:
+    menuBar.mainWindow = NSApp.windows.first { $0.canBecomeMain && $0.sheetParent == nil }
+    menuBar.installAppMenuItems()
+    player.onPlaybackStateChange = {
+      menuBar.scheduleSync()
+      wakePipe.signal()
+    }
+    menuBar.syncNow()
     #if CHECK
       try! Account(base: Fixture.base, username: "demo", password: "previous").save()
       Task { await checkUI(p) }
     #endif
     p.restore()
+  case 26: wakePipe.drain()
   case 12: address = text.trimmingCharacters(in: .whitespacesAndNewlines)
   case 13: signIn(text, api: i == 1)
   case 30:
@@ -136,6 +164,7 @@ public func value(_ field: Int64) -> Int64 {
   case 21: return p.favouriteTracksFailed ? 1 : 0
   case 22: return p.favouriteAlbumsFailed ? 1 : 0
   case 23: return p.busy ? 1 : 0
+  case 24: return Int64(wakePipe.readFd)
   case 17: return artwork.loading ? 1 : 0
   case ...(-1):
     let i = Int(-field - 1)

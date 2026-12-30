@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 export PATH="$HOME/.blood/bin:$PATH"
 name=Bleets
 bundle_id=com.wanony.BleetsBlood
-host=(Host/Adapter.swift Host/Artwork.swift)
+host=(Host/Adapter.swift Host/Artwork.swift Host/MenuBar.swift)
 case ${1:-run} in
   check) name=BleetsBloodCheck; bundle_id=com.wanony.BleetsBloodCheck; host+=(-D CHECK Host/Check.swift Host/Fixture.swift) ;;
   dev) name=BleetsBlood; bundle_id=com.wanony.BleetsBloodDev; host+=(-D DEV) ;;
