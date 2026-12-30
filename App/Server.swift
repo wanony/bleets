@@ -43,6 +43,8 @@ struct Account: Codable {
   }
   #if CHECK
     static let service = "com.wanony.bleets.check." + UUID().uuidString
+  #elseif DEV
+    static let service = "com.wanony.bleets.dev"
   #else
     static let service = "com.wanony.bleets"
   #endif

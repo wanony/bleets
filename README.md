@@ -1,5 +1,7 @@
 # Bleets
 
+<img src="docs/bleets-icon.png" width="128" alt="Bleets vampire waveform app icon">
+
 A native macOS player for your [Navidrome](https://www.navidrome.org/) library, built with [Blood](https://blood-lang.org/). Explore albums and artists, play server playlists and keep favourite albums and tracks in sync with Navidrome.
 
 **Project page:** [wanony.github.io/bleets](https://wanony.github.io/bleets/)
@@ -27,7 +29,7 @@ cd bleets
 ./desktop.sh
 ```
 
-The script builds, signs and opens `build/BleetsBlood.app`. To install locally, drag the bundle into Applications. It is ad hoc signed and has no distribution notarization. Use `./desktop.sh build` to build without launching.
+The script builds, signs and opens `build/Bleets.app`. To install locally, drag the bundle into Applications. It is ad hoc signed and has no distribution notarization. Use `./desktop.sh build` to build without launching. `./desktop.sh dev` opens the separate BleetsBlood development build with isolated login storage.
 
 Enter your HTTPS server address, including any base path. Sign in with your username and password or a dedicated API key. The server must accept form POST requests. Open an album and choose **Play album** or a track to replace the queue. **Space** toggles playback, **⌘←/→** changes tracks and **⌥←/→** seeks five seconds.
 
@@ -43,7 +45,7 @@ Run `./desktop.sh check` with a graphical session and audio output. The separate
 
 [Blood UI](Desktop/views.blood) handles layout and interaction. The [Blood core](core/lib.blood) parses Subsonic responses and manages cache and queue rules. A [Swift adapter](Host/Adapter.swift) connects them to [URLSession and Keychain](App/Server.swift) and [AVFoundation playback](App/Player.swift). The UI could be shared across platforms. Windows and Linux hosts have not been built or tested.
 
-[Desktop guide](Desktop/README.md) · [SwiftUI fallback](App/Window.swift) via `./build.sh` · Fallback checks via `./build.sh check`
+[Desktop guide](Desktop/README.md) · [SwiftUI fallback](App/Window.swift) via `./build.sh` (BleetsSwiftUI.app) · Fallback checks via `./build.sh check`
 
 [Bloodshot](https://github.com/anomalyco/bloodshot) and [Switchblade](https://github.com/anomalyco/switchblade) informed the platform boundary. [Psysonic](https://github.com/Psysonic/psysonic) inspired the album and queue workflow.
 

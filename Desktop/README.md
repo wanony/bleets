@@ -1,6 +1,6 @@
 # Bleets in Blood
 
-Run `./desktop.sh` from the repository root on Apple silicon with macOS 15+, Xcode and Blood 0.0.24. This opens `build/BleetsBlood.app`. Use `./desktop.sh build` to compile and sign without launching. The separate SwiftUI fallback still uses `./build.sh`.
+Run `./desktop.sh` from the repository root on Apple silicon with macOS 15+, Xcode and Blood 0.0.24. This opens `build/Bleets.app`. Use `./desktop.sh build` to compile and sign without launching. Use `./desktop.sh dev` for BleetsBlood.app with isolated login storage. The separate SwiftUI fallback builds BleetsSwiftUI.app via `./build.sh`.
 
 The live app shares the original Bleets login Keychain entry. On launch it tries the saved login once. Otherwise enter your HTTPS Navidrome address including any base path and your username. Choose **Enter password…** or switch to **API key**. Enter the secret in the native sheet. A successful application-level ping is required before saving. A failed attempt leaves the previous saved account in place. **Disconnect** and **Forget saved login** delete the shared entry.
 
@@ -16,9 +16,9 @@ Choose the heart beside an album or song to toggle its server favourite. Favouri
 
 [Navidrome’s API](https://www.navidrome.org/docs/developers/subsonic-api/) supplies cover IDs. The host requests 192-pixel square thumbnails through the existing authenticated session, with up to three concurrent requests. The encoded memory cache has a 24 MiB cost limit and skips no-store responses. Ten slots cover the album grid, detail and player. Favourites adds at most twelve track thumbnails and uses up to four album slots. Unavailable or undecodable covers use the vinyl fallback.
 
-[Original grid](../docs/desktop/grid.png) · [New grid](../docs/library/grid.png) · [Album](../docs/library/playing.png) · [Compact](../docs/library/compact.png) · [Favourites](../docs/library/favourites.png) · [Default size](../docs/library/favourites-default.png) · [Compact favourites](../docs/library/favourites-compact.png) · [Playlist](../docs/library/playlist.png) · [Failed write](../docs/library/rollback.png)
+[Library grid](../docs/library/grid.png) · [Album](../docs/library/playing.png) · [Compact](../docs/library/compact.png) · [Favourites](../docs/library/favourites.png) · [Default size](../docs/library/favourites-default.png) · [Compact favourites](../docs/library/favourites-compact.png) · [Playlist](../docs/library/playlist.png) · [Failed write](../docs/library/rollback.png)
 
-These captures use generated geometric fixture art and fictional metadata. The original grid and player captures below predate the library changes.
+These captures use generated geometric fixture art and fictional metadata.
 
 ## Host contract
 
@@ -30,7 +30,7 @@ The four synchronous C calls run on the main thread with borrowed buffers.
 - `desktop_value(field)` returns the page, busy state, row and queue counts, current index, playing flag, position and duration in milliseconds, and volume (0–8). Fields 10–11 identify a saved login and API-key mode. Fields 13–17 return shelf, album favourite, pending write, failed write and pending cover state. Fields 20–23 report song count, track and album decoding errors and metadata loading. Negative fields encode track favourite as −1 minus the index. Fields 100 + row identify the current song by record ID.
 - `desktop_text(field, index, dst, capacity)` returns the UTF-8 byte count for row title, artist, queue title, album, active title, clock, volume, error or album artist (0–8). Fields 10–11 provide the restored URL and username. Fields 12–17 provide duration, active artist, track number, queue label, track count and queued artist. Fields 20–22 return favourite track title, artist and formatted length. The UI uses 1024-byte buffers. Field 9 supplies screenshot data only in checks.
 
-- `desktop_art(slot, row, dst, capacity)` returns 1 for a new RGBA buffer, −1 to clear a texture or 0 for no change. The view owns GPU uploads and releases.
+- `desktop_art(slot, row, dst, capacity)` returns 1 for a new RGBA buffer, −1 to clear a texture or 0 for no change. The view owns GPU uploads and releases. Slot -1 returns the flat brand texture on startup only.
 
 ## Offline verification
 

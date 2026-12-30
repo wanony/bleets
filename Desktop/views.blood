@@ -19,9 +19,10 @@ fn icon(mut v: ui.View<Msg>, name: str, pt: f32, color: ui.Color) {
     v.icon("symbol", name, ui.Size { w: pt, h: pt }, ui.IconSpec { tint: .Color(color) })
 }
 
-fn brand(mut v: ui.View<Msg>) {
+fn brand(s: State, mut v: ui.View<Msg>) {
     v.row("brand", ui.Box { gap: 9.0, align: .Center, w: .Hug }) { mut v =>
-        icon(mut v, "waveform", 23.0, accent())
+        if s.brand != 0u32 { v.image("fang-mark",ui.Size { w: 27.0, h: 27.0 },ui.ImageId { raw: s.brand }) }
+        else { icon(mut v, "waveform", 23.0, accent()) }
         line(mut v, "Bleets", 22.0, ink())
     }
 }
@@ -76,7 +77,7 @@ fn connect(s: State, mut v: ui.View<Msg>) {
     let h = if v.height() < 520.0 { ui.Sizing.Fill } else { ui.Sizing.Fixed(510.0) }
     v.col("center", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         v.scroll("connect", ui.Box { w, h, gap: 14.0, pad: ui.Insets.all(24.0) }) { mut v =>
-            brand(mut v)
+            brand(s,mut v)
             hairline(mut v)
             line(mut v,"Connect to Navidrome",23.0,ink())
             line(mut v,"Server address",13.0,dim())
@@ -223,7 +224,7 @@ fn library(s: State, mut v: ui.View<Msg>) {
 fn sidebar(s: State, mut v: ui.View<Msg>) {
     v.col("sidebar",ui.Box { w: .Fixed(196.0), h: .Fill, gap: 8.0, pad: ui.Insets.xy(16.0,24.0), style: v.style(fill(panel(),0.0)) }) { mut v =>
         v.rect("titlebar",ui.Box { h: .Fixed(20.0) })
-        brand(mut v)
+        brand(s,mut v)
         v.rect("gap",ui.Box { h: .Fixed(8.0) })
         search(s,mut v)
         v.rect("gap2",ui.Box { h: .Fixed(12.0) })

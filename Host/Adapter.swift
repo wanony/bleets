@@ -6,6 +6,38 @@ import AppKit
 public func image(_ slot: Int, _ row: Int, _ dst: UnsafeMutablePointer<UInt8>, _ capacity: Int)
   -> Int
 {
+  if slot == -1 {
+    guard capacity == 192 * 192 * 4,
+      let context = CGContext(data: dst, width: 192, height: 192, bitsPerComponent: 8,
+        bytesPerRow: 192 * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return -1 }
+    context.clear(CGRect(x: 0, y: 0, width: 192, height: 192))
+    context.translateBy(x: 0, y: 192)
+    context.scaleBy(x: 1, y: -1)
+    context.setFillColor(red: 0.93, green: 0.13, blue: 0.24, alpha: 1)
+    for rect in [CGRect(x: 10, y: 63, width: 25, height: 62),
+                 CGRect(x: 83.5, y: 68, width: 25, height: 48),
+                 CGRect(x: 157, y: 63, width: 25, height: 62)] {
+      context.addPath(CGPath(roundedRect: rect, cornerWidth: 12.5, cornerHeight: 12.5, transform: nil))
+    }
+    context.fillPath()
+    let fang = CGMutablePath()
+    fang.move(to: CGPoint(x: 45, y: 35))
+    fang.addQuadCurve(to: CGPoint(x: 58.5, y: 22), control: CGPoint(x: 45, y: 22))
+    fang.addQuadCurve(to: CGPoint(x: 72, y: 35), control: CGPoint(x: 72, y: 22))
+    fang.addLine(to: CGPoint(x: 72, y: 111))
+    fang.addCurve(to: CGPoint(x: 65, y: 170), control1: CGPoint(x: 54, y: 128), control2: CGPoint(x: 56, y: 151))
+    fang.addCurve(to: CGPoint(x: 45, y: 111), control1: CGPoint(x: 51, y: 148), control2: CGPoint(x: 45, y: 129))
+    fang.closeSubpath()
+    context.addPath(fang)
+    context.fillPath()
+    context.translateBy(x: 192, y: 0)
+    context.scaleBy(x: -1, y: 1)
+    context.addPath(fang)
+    context.fillPath()
+    return 1
+  }
   let p = player
   let record =
     slot >= 10

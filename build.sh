@@ -2,10 +2,10 @@
 set -e
 cd "$(dirname "$0")"
 export PATH="$HOME/.blood/bin:$PATH"
-name=Bleets
+name=BleetsSwiftUI
 flags=()
 if [[ ${1:-} == check ]]; then
-  name=BleetsCheck
+  name=BleetsSwiftUICheck
   flags=(-D CHECK Tests/Check.swift)
 fi
 app="build/$name.app"
@@ -22,7 +22,7 @@ cat >"$app/Contents/Info.plist" <<PLIST
 PLIST
 swiftc -target arm64-apple-macos15 -O -import-objc-header build/core.h App/*.swift "${flags[@]}" build/core.a -o "$app/Contents/MacOS/$name"
 codesign --force --sign - "$app"
-if [[ $name == BleetsCheck ]]; then
+if [[ $name == BleetsSwiftUICheck ]]; then
   "$app/Contents/MacOS/$name"
 else
   open "$app"

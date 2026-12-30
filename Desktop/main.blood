@@ -12,6 +12,7 @@ struct Msg { op: i64, index: i64 = 0, text: str = "" }
 struct Item { title: str, artist: str, number: str, liked: bool = false }
 struct State {
     window: u64
+    brand: u32 = 0u32
     images: [u32; 22] = [0u32; 22]
     songs: Vec<Item> = []
     song_start: u64 = 0
@@ -142,6 +143,9 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     }
     if s.page == 1 && s.offset >= s.rows.len() { s.offset = 0 }
     let buf = [0u8; 147456]
+    if m.op == 1 && Host.art(-1,0,mut buf) > 0 {
+        s.brand = ui.WindowHost.image(s.window,0,buf,192,192).to_u32()
+    }
     for slot in 0..22 {
         let row = if slot >= 10 { if split { (s.song_start+slot-10).to_i64() } else { -1 } }
             else if split && slot >= 4 { -1 }
