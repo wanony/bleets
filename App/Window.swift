@@ -31,22 +31,22 @@ struct Login: View {
         Text("Connect to Navidrome").font(.title2.bold())
         VStack(alignment: .leading, spacing: 7) {
           Text("Server address").foregroundStyle(.secondary)
-          TextField(
-            "https://example.com/music",
-            text: Binding(
-              get: { p.account.base },
-              set: { value in
-                if p.account.base != value {
-                  p.account.key = ""
-                  p.account.base = value
-                }
-              })
-          )
-          .textContentType(.URL)
-          Text("API key").foregroundStyle(.secondary).padding(.top, 6)
-          SecureField("Paste your player key", text: $p.account.key)
-          Text("Create a key in Navidrome under Players & API keys.").font(.callout)
-            .foregroundStyle(.secondary)
+          TextField("https://example.com/music", text: $p.account.base).textContentType(.URL)
+          Picker("Sign in with", selection: $p.account.mode) {
+            Text("Password").tag(Account.Mode.password)
+            Text("API key").tag(Account.Mode.apiKey)
+          }.pickerStyle(.segmented).labelsHidden().padding(.vertical, 5)
+          if p.account.mode == .password {
+            Text("Username").foregroundStyle(.secondary)
+            TextField("Navidrome username", text: $p.account.username).textContentType(.username)
+            Text("Password").foregroundStyle(.secondary).padding(.top, 6)
+            SecureField("Navidrome password", text: $p.account.password).textContentType(.password)
+          } else {
+            Text("API key").foregroundStyle(.secondary).padding(.top, 6)
+            SecureField("Paste your player key", text: $p.account.key)
+            Text("Create a key in Navidrome under Players & API keys.").font(.callout)
+              .foregroundStyle(.secondary)
+          }
         }.textFieldStyle(.roundedBorder).controlSize(.large).disabled(p.busy)
         if let error = p.error {
           Text(error.rawValue).foregroundStyle(accent).fixedSize(horizontal: false, vertical: true)
@@ -54,7 +54,10 @@ struct Login: View {
         Button(action: p.connect) {
           Text(p.busy ? "Connecting…" : "Connect").fontWeight(.semibold).frame(maxWidth: .infinity)
         }.buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-          .disabled(p.busy || p.account.base.isEmpty || p.account.key.isEmpty)
+          .disabled(p.busy || !p.account.ready)
+        if p.hasSavedAccount && !p.busy {
+          Button("Forget saved account", action: p.logout).frame(maxWidth: .infinity)
+        }
         Label("Saved in your Mac’s Keychain", systemImage: "lock").font(.caption).foregroundStyle(
           .secondary
         ).frame(maxWidth: .infinity)
