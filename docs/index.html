@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bleets — Native macOS Navidrome player built with Blood</title>
+<meta name="description" content="Bleets is an early native macOS 15+ Apple Silicon player for Navidrome libraries, built with Blood 0.0.24 and a thin Swift host adapter.">
+<meta property="og:title" content="Bleets">
+<meta property="og:description" content="Early native macOS Navidrome music player built with Blood 0.0.24. Browse recent albums, search by title, and control playback locally.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://wanony.github.io/bleets/">
+<meta name="color-scheme" content="dark">
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --surface: #161619;
+    --surface-2: #1f1f24;
+    --code-bg: #08080a;
+    --border: #2a2a31;
+    --ink: #f2f2f5;
+    --muted: #a1a1aa;
+    --accent: #ff7083;
+    --accent-btn: #c81e45;
+    --accent-btn-hover: #ad183b;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --max: 960px;
+  }
+
+  * { box-sizing: border-box; }
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body { margin: 0; overflow-x: clip; }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    background: var(--ink);
+    color: var(--bg);
+    padding: 0.6rem 1rem;
+    font-weight: 600;
+    z-index: 20;
+    text-decoration: none;
+  }
+  .skip-link:focus { left: 1rem; top: 1rem; }
+
+  a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: #5b5b66;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  a:hover { text-decoration-color: var(--ink); }
+  a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 3px;
+  }
+
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem; }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    padding: 0.9rem 0;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    text-decoration: none;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    font-size: 0.98rem;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--accent-btn);
+    display: inline-block;
+  }
+  .badge {
+    display: inline-block;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid #59202e;
+    background: #241016;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1.1rem;
+    font-size: 0.875rem;
+  }
+  .nav-links a { color: var(--muted); text-decoration: none; }
+  .nav-links a:hover, .nav-links a:focus-visible { color: var(--ink); text-decoration: underline; }
+
+  main { padding: 2.75rem 0 4rem; }
+
+  .hero { padding-bottom: 2.5rem; border-bottom: 1px solid var(--border); }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin: 0 0 0.75rem;
+  }
+  h1 {
+    font-size: clamp(1.9rem, 4.2vw, 2.7rem);
+    line-height: 1.12;
+    letter-spacing: -0.028em;
+    margin: 0 0 0.9rem;
+    font-weight: 700;
+    max-width: 22ch;
+  }
+  .lead {
+    font-size: 1.05rem;
+    color: var(--muted);
+    max-width: 64ch;
+    margin: 0 0 1.4rem;
+  }
+  .lead a { color: var(--ink); }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0 0 1.4rem;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.58rem 1rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .btn:hover { background: var(--surface-2); text-decoration: none; }
+  .btn-primary {
+    background: var(--accent-btn);
+    border-color: #d62851;
+    color: #ffffff;
+  }
+  .btn-primary:hover { background: var(--accent-btn-hover); }
+
+  .status-note {
+    background: #1d1014;
+    border: 1px solid #59202e;
+    border-radius: 8px;
+    padding: 0.85rem 1.05rem;
+    font-size: 0.9rem;
+    color: #f4d6dc;
+    margin: 0 0 1.75rem;
+    max-width: 72ch;
+  }
+  .status-note strong { color: var(--accent); }
+
+  figure {
+    margin: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.7rem;
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #08080a;
+  }
+  figcaption {
+    margin-top: 0.65rem;
+    font-size: 0.84rem;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  figcaption strong { color: var(--ink); font-weight: 600; }
+
+  .shot-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 1rem;
+    margin-top: 1rem;
+    align-items: start;
+  }
+  @media (max-width: 720px) { .shot-grid { grid-template-columns: 1fr; } }
+
+  .more-shots {
+    margin: 0.9rem 0 0;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  .more-shots a { color: var(--accent); }
+
+  section {
+    padding: 2.35rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  section:last-of-type { border-bottom: 0; padding-bottom: 0.5rem; }
+
+  h2 {
+    font-size: 1.32rem;
+    letter-spacing: -0.02em;
+    margin: 0 0 0.45rem;
+    font-weight: 650;
+  }
+  h3 {
+    font-size: 0.98rem;
+    margin: 0 0 0.35rem;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .section-intro {
+    color: var(--muted);
+    margin: 0 0 1.25rem;
+    max-width: 68ch;
+    font-size: 0.95rem;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+  }
+  .panel p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+  .panel p + p { margin-top: 0.55rem; }
+  .panel strong { color: var(--ink); font-weight: 600; }
+
+  kbd {
+    font-family: var(--mono);
+    font-size: 0.8em;
+    padding: 0.12rem 0.38rem;
+    border-radius: 4px;
+    border: 1px solid #3c3c46;
+    background: var(--surface-2);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .shortcuts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.45rem 0.9rem;
+    margin: 0.7rem 0 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+    align-items: baseline;
+  }
+  .shortcuts dt { margin: 0; }
+  .shortcuts dd { margin: 0; }
+
+  ul.clean {
+    margin: 0;
+    padding-left: 1.15rem;
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+  ul.clean li + li { margin-top: 0.4rem; }
+  ul.clean strong { color: var(--ink); font-weight: 600; }
+
+  pre {
+    margin: 0.9rem 0 0;
+    padding: 0.95rem 1rem;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: #e4e4e7;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    color: #e4e4e7;
+  }
+  pre code { font-size: inherit; color: inherit; }
+
+  .note-small {
+    margin: 0.75rem 0 0;
+    font-size: 0.84rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 1.5rem 0 2.25rem;
+    color: var(--muted);
+    font-size: 0.84rem;
+  }
+  .foot-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.65rem 1.25rem;
+  }
+  .foot-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 1rem;
+  }
+  .foot-links a { color: var(--muted); }
+  .foot-links a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">
+      <span class="dot" aria-hidden="true"></span>
+      <span>Bleets</span>
+      <span class="badge">early build</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#screenshots">Screenshots</a>
+      <a href="#build">Build</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#limits">Limits</a>
+      <a href="https://github.com/wanony/bleets">GitHub</a>
+      <a href="https://portfolio.wanony.dev/">wanony</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section id="top" class="hero">
+    <p class="eyebrow">macOS 15+ · Apple Silicon (arm64) · Blood 0.0.24 · Source only</p>
+    <h1>Lean native Navidrome player built with Blood.</h1>
+    <p class="lead">
+      A desktop player for your <a href="https://www.navidrome.org/">Navidrome</a> library, written in
+      <a href="https://blood-lang.org/">Blood</a> with a thin Swift host adapter.
+      Browse recent additions, search by album title, and keep playback controls in reach as you browse.
+    </p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="#build">Build locally</a>
+      <a class="btn" href="https://github.com/wanony/bleets">View source on GitHub</a>
+      <a class="btn" href="https://github.com/wanony/bleets/blob/main/Desktop/README.md">Desktop guide</a>
+    </div>
+
+    <div class="status-note" role="note">
+      <strong>Early build — source only.</strong>
+      Tested on Apple Silicon macOS with local fixtures. Live Navidrome sign-in and playback remain unverified, and each track buffers in full before playback. There is no release binary, Homebrew cask, or open-source license selected yet.
+    </div>
+
+    <figure id="screenshots">
+      <img
+        src="./desktop/playing.png"
+        width="960"
+        height="660"
+        alt="Bleets desktop window playing the first track of the fictional album Afterglow, with album search, queue navigation, and playback controls."
+      >
+      <figcaption>
+        <strong>Offline check capture.</strong>
+        Captured in the running offline check app with fictional albums, placeholder vinyl sleeves, and a generated test signal.
+      </figcaption>
+    </figure>
+
+    <div class="shot-grid">
+      <figure>
+        <img
+          src="./desktop/grid.png"
+          width="960"
+          height="660"
+          alt="Recently added fictional albums displayed in the Bleets Blood desktop library grid."
+        >
+        <figcaption>Recently added albums grid (offline fixture data).</figcaption>
+      </figure>
+      <figure>
+        <img
+          src="./desktop/compact.png"
+          width="540"
+          height="525"
+          alt="Bleets compact player view with the second track selected and local test signal controls."
+        >
+        <figcaption>Compact player mode (offline fixture data).</figcaption>
+      </figure>
+    </div>
+
+    <p class="more-shots">
+      Additional offline captures:
+      <a href="./desktop/connect.png">Sign-in screen</a> ·
+      <a href="./desktop/wide-queue.png">Queue view</a>
+    </p>
+  </section>
+
+  <section id="controls">
+    <h2>Controls &amp; playback flow</h2>
+    <p class="section-intro">
+      Open an album and choose <strong>Play album</strong> or an individual track to replace the queue.
+    </p>
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Keyboard shortcuts</h3>
+        <dl class="shortcuts">
+          <dt><kbd>Space</kbd></dt>
+          <dd>Toggle play / pause</dd>
+          <dt><kbd>&#8984;&larr;</kbd> / <kbd>&#8984;&rarr;</kbd></dt>
+          <dd>Previous / next track</dd>
+          <dt><kbd>&#8997;&larr;</kbd> / <kbd>&#8997;&rarr;</kbd></dt>
+          <dd>Seek five seconds</dd>
+        </dl>
+      </div>
+      <div class="panel">
+        <h3>Offline check suite</h3>
+        <p>
+          Run <code>./desktop.sh check</code> with a graphical session and audio output. The separate check app uses an isolated Keychain entry, intercepts requests locally, briefly plays quiet noise, and writes captures to <code>build/desktop-check/</code>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="build">
+    <h2>Build &amp; run locally</h2>
+    <p class="section-intro">
+      Requires macOS 15 or later on Apple Silicon, Xcode with the macOS SDK, and Blood <code>0.0.24</code> in your <code>PATH</code> or <code>~/.blood/bin</code>.
+    </p>
+    <pre><code>git clone https://github.com/wanony/bleets.git
+cd bleets
+./desktop.sh</code></pre>
+    <p class="note-small">
+      <code>./desktop.sh</code> builds, ad hoc signs, and opens <code>build/BleetsBlood.app</code>. Drag the bundle into Applications to install locally. It is ad hoc signed and has no distribution notarization. Use <code>./desktop.sh build</code> to build without launching.
+    </p>
+    <p class="note-small">
+      When signing in, enter your HTTPS server address (including any base path) and authenticate with username/password or a dedicated API key. The server must accept form POST requests.
+    </p>
+  </section>
+
+  <section id="privacy">
+    <h2>Sign-in &amp; privacy</h2>
+    <div class="grid-2" style="margin-top:0.85rem;">
+      <div class="panel">
+        <h3>Native secure sheet &amp; Keychain</h3>
+        <p>
+          The native secure sheet keeps secrets out of Blood form state. Bleets saves the account in macOS Keychain after a successful server ping and attempts to restore it on launch. Password mode stores the password there and uses CryptoKit MD5 for Subsonic's salted token protocol.
+        </p>
+      </div>
+      <div class="panel">
+        <h3>Transport &amp; cleanup</h3>
+        <p>
+          HTTPS uses system trust and refuses redirects. Keep authentication POST bodies out of server and proxy logs. Choosing <strong>Disconnect</strong> or <strong>Forget saved login</strong> removes the shared Keychain entry; revoke API keys separately in Navidrome.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <h2>Architecture</h2>
+    <p class="section-intro">
+      The Blood UI could be shared across platforms; only macOS has been built and tested so far.
+    </p>
+    <ul class="clean">
+      <li><strong><a href="https://github.com/wanony/bleets/blob/main/Desktop/views.blood"><code>Desktop/views.blood</code></a>:</strong> Blood desktop UI layout and interaction.</li>
+      <li><strong><a href="https://github.com/wanony/bleets/blob/main/core/lib.blood"><code>core/lib.blood</code></a>:</strong> Subsonic response parsing, cache, and queue rules.</li>
+      <li><strong><a href="https://github.com/wanony/bleets/blob/main/Host/Adapter.swift"><code>Host/Adapter.swift</code></a>:</strong> Swift adapter bridging Blood to <a href="https://github.com/wanony/bleets/blob/main/App/Server.swift"><code>App/Server.swift</code></a> (<code>URLSession</code> and Keychain) and <a href="https://github.com/wanony/bleets/blob/main/App/Player.swift"><code>App/Player.swift</code></a> (<code>AVFoundation</code> playback).</li>
+      <li><strong>SwiftUI fallback:</strong> <a href="https://github.com/wanony/bleets/blob/main/App/Window.swift"><code>App/Window.swift</code></a> via <code>./build.sh</code> (checks via <code>./build.sh check</code>).</li>
+    </ul>
+    <p class="note-small">
+      <a href="https://github.com/anomalyco/bloodshot">Bloodshot</a> and <a href="https://github.com/anomalyco/switchblade">Switchblade</a> informed the platform boundary.
+      <a href="https://github.com/Psysonic/psysonic">Psysonic</a> inspired the album and queue workflow.
+    </p>
+  </section>
+
+  <section id="limits">
+    <h2>Known limits &amp; license</h2>
+    <div class="grid-2" style="margin-top:0.85rem;">
+      <div class="panel">
+        <h3>Current limitations</h3>
+        <ul class="clean">
+          <li><strong>Live Navidrome unverified:</strong> tested on Apple Silicon macOS with local fixtures only.</li>
+          <li><strong>Whole-track buffering:</strong> each track buffers in full before playback, so larger files take longer to start and use more memory.</li>
+          <li><strong>Platform scope:</strong> Windows and Linux hosts have not been built or tested.</li>
+          <li><strong>GitHub language stats:</strong> GitHub's language sidebar omits Blood.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Distribution &amp; license</h3>
+        <p>
+          <strong>No release binary, Homebrew cask, or open-source license has been selected.</strong>
+        </p>
+        <p>
+          Source is published for inspection only. There is no redistribution license at this stage.
+        </p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-row">
+    <span>Bleets · early build by <a href="https://portfolio.wanony.dev/">wanony</a></span>
+    <div class="foot-links">
+      <a href="https://github.com/wanony/bleets">GitHub</a>
+      <a href="https://github.com/wanony/bleets/blob/main/Desktop/README.md">Desktop guide</a>
+      <a href="https://www.navidrome.org/">Navidrome</a>
+      <a href="https://blood-lang.org/">Blood</a>
+      <a href="https://portfolio.wanony.dev/">Portfolio</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
