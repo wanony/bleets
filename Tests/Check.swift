@@ -1,7 +1,12 @@
 import Cocoa
+import CryptoKit
 
 final class Fixture: URLProtocol {
   static var offline = true
+  static var status = 200
+  static var reply: String?
+  static var salts = Set<String>()
+  static var requests = 0
   static var searches = 0
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -9,10 +14,36 @@ final class Fixture: URLProtocol {
   override func startLoading() {
     let url = request.url!
     precondition(url.path.hasPrefix("/music/rest/") && url.host == "fixture.invalid")
-    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
+    Self.requests += 1
+    precondition(request.httpMethod == "POST" && url.query == nil)
     precondition(
-      query.contains(URLQueryItem(name: "apiKey", value: "check+only"))
-        && !query.contains { $0.name == "u" })
+      request.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded")
+    var bytes = request.httpBody ?? Data()
+    if let input = request.httpBodyStream {
+      input.open()
+      defer { input.close() }
+      var buffer = [UInt8](repeating: 0, count: 4096)
+      while true {
+        let count = input.read(&buffer, maxLength: buffer.count)
+        if count <= 0 { break }
+        bytes.append(contentsOf: buffer.prefix(count))
+      }
+    }
+    let encoded = String(decoding: bytes, as: UTF8.self)
+    precondition(!encoded.contains("+"))
+    var form = URLComponents()
+    form.percentEncodedQuery = encoded
+    let query = form.queryItems!
+    let fields = Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value!) })
+    precondition(fields["p"] == nil)
+    if let salt = fields["s"] {
+      precondition(salt.count >= 6 && Self.salts.insert(salt).inserted)
+      precondition(fields["u"] == "test+&=é" && fields["apiKey"] == nil)
+      let token = Insecure.MD5.hash(data: Data(("fixture +&密" + salt).utf8)).description
+      precondition(token.hasSuffix(fields["t"]!) && fields["t"]!.count == 32)
+    } else {
+      precondition(fields["apiKey"] == "check+only" && fields["u"] == nil && fields["t"] == nil)
+    }
     if Self.offline {
       client!.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
       return
@@ -33,11 +64,13 @@ final class Fixture: URLProtocol {
     default: fatalError()
     }
     let data =
-      url.lastPathComponent == "stream.view"
-      ? Self.noise() : Data("{\"subsonic-response\":{\"status\":\"ok\"\(body)}}".utf8)
+      Self.reply.map { Data($0.utf8) }
+      ?? (url.lastPathComponent == "stream.view"
+        ? Self.noise() : Data("{\"subsonic-response\":{\"status\":\"ok\"\(body)}}".utf8))
     client!.urlProtocol(
       self,
-      didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+      didReceive: HTTPURLResponse(
+        url: url, statusCode: Self.status, httpVersion: nil, headerFields: nil)!,
       cacheStoragePolicy: .notAllowed)
     client!.urlProtocol(self, didLoad: data)
     client!.urlProtocolDidFinishLoading(self)
@@ -78,7 +111,47 @@ final class Fixture: URLProtocol {
   }
   await wait(650)
   capture("connect")
-  p.account = Account(base: "https://fixture.invalid/music", key: "check+only")
+  p.account.mode = .apiKey
+  await wait(350)
+  capture("connect-key")
+  let base = "https://fixture.invalid/music"
+  let password = Account(base: base, username: "test+&=é", password: "fixture +&密")
+  for address in [
+    "http://host", "https://", "https://user@host", "https://host?q", "https://host#x",
+    "https://host:65536", "https://bad..host", "https://host/%2e%2e", "https://host/%zz",
+  ] {
+    precondition((try? Account(base: address, key: "x").request("ping")) == nil)
+  }
+  let server = Server(password)
+  let ping = try! password.request("ping")
+  let delegate = server.session.delegate as! Direct
+  for target in ["http://fixture.invalid/music", "https://other.invalid"] {
+    let redirect = HTTPURLResponse(
+      url: ping.url!, statusCode: 307, httpVersion: nil,
+      headerFields: ["Location": target])!
+    let next = URLRequest(url: URL(string: target)!)
+    let refused: Bool = await withCheckedContinuation { result in
+      delegate.urlSession(
+        server.session, task: server.session.dataTask(with: ping),
+        willPerformHTTPRedirection: redirect, newRequest: next
+      ) {
+        result.resume(returning: $0 == nil)
+      }
+    }
+    precondition(refused)
+  }
+  var changed = password
+  changed.base = "https://other.invalid"
+  precondition(!changed.ready)
+  changed = password
+  changed.mode = .apiKey
+  precondition(changed.password.isEmpty && !changed.ready)
+  let legacy = Data(#"{"base":"https://fixture.invalid/music","key":"check+only"}"#.utf8)
+  var entry = Account.query
+  entry[kSecValueData as String] = legacy
+  precondition(SecItemAdd(entry as CFDictionary, nil) == errSecSuccess)
+  p.account = try! Account.read()!
+  precondition(p.account.mode == .apiKey)
   try! p.account.save()
   let restored = try! Account.read()
   try! Account.forget()
@@ -88,6 +161,32 @@ final class Fixture: URLProtocol {
   await p.fetch?.value
   precondition(p.error == .network && p.server == nil)
   Fixture.offline = false
+  for (status, reply, failure) in [
+    (200, #"{"subsonic-response":{"status":"failed","error":{"code":44}}}"#, Failure.rejected),
+    (401, "", .rejected), (403, "", .rejected), (429, "", .throttled),
+    (302, "", .address), (200, "{}", .invalid),
+    (200, #"{"subsonic-response":{"status":"ok"}}junk"#, .invalid),
+    (200, #"{"subsonic-response":{"status":"failed","error":{"code":40}}}"#, .rejected),
+  ] {
+    Fixture.status = status
+    Fixture.reply = reply
+    let count = Fixture.requests
+    p.connect()
+    await p.fetch?.value
+    let saved = try! Account.read()
+    precondition(
+      Fixture.requests == count + 1 && p.server == nil && saved == nil && p.error == failure)
+    p.account = password
+  }
+  Fixture.status = 200
+  Fixture.reply = nil
+  p.account = restored!
+  p.connect()
+  await p.fetch?.value
+  await p.fetch?.value
+  precondition(p.server?.account.mode == .apiKey)
+  p.logout()
+  p.account = password
   p.connect()
   await p.fetch?.value
   await p.fetch?.value
@@ -134,6 +233,14 @@ final class Fixture: URLProtocol {
   precondition(p.current == 1)
   p.advance(1)
   precondition(!p.playing && p.current == -1)
+  let saved = try! Account.read()
+  precondition(saved?.password == password.password && saved?.username == password.username)
+  p.logout()
+  let empty = try! Account.read()
+  precondition(empty == nil && p.server == nil && Fixture.salts.count > 8)
+  print(
+    "PASS: POST credentials, fresh salts, legacy API key, failed ping, 401/403/429, retry, disconnect"
+  )
   print(
     "PASS: isolated Keychain, reconnect, search cancellation/cache, album, playback clock, pause, seek, resume, queue"
   )

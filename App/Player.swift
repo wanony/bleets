@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
   @Published var server: Server?
   @Published var account = Account()
+  @Published var hasSavedAccount = false
   @Published var busy = false
   @Published var error: Failure?
   @Published var albums: [Record] = []
@@ -29,6 +30,7 @@ import SwiftUI
     #else
       do {
         if let saved = try Account.read() {
+          hasSavedAccount = true
           account = saved
           connect()
         }
@@ -44,21 +46,20 @@ import SwiftUI
       defer { if server == nil { busy = false } }
       do {
         _ = try await candidate.records("ping", 0)
-        #if !CHECK
-          try candidate.account.save()
-        #endif
+        try Task.checkCancellation()
+        try candidate.account.save()
+        hasSavedAccount = true
         busy = false
         server = candidate
         account = Account()
         load()
-      } catch { self.error = error as? Failure ?? .network }
+      } catch { if !Task.isCancelled { self.error = error as? Failure ?? .network } }
     }
   }
   func logout() {
     do {
-      #if !CHECK
-        try Account.forget()
-      #endif
+      try Account.forget()
+      hasSavedAccount = false
     } catch {
       self.error = .keychain
       return
@@ -71,6 +72,7 @@ import SwiftUI
     songs = []
     pages = [:]
     album = nil
+    account = Account()
     server = nil
     search = ""
     busy = false
