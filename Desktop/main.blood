@@ -1,0 +1,97 @@
+namespace desktop
+
+extern service Host {
+    fn command(op: i64, index: i64, text: [u8]) = "desktop_command"
+    fn value(field: i64) -> i64 = "desktop_value"
+    fn read(field: i64, index: i64, mut dst: [u8]) -> u64 = "desktop_text"
+}
+
+struct Msg { op: i64, index: i64 = 0, text: str = "" }
+
+struct Item { title: str, artist: str, art: u64 }
+struct State {
+    url: str = "https://fixture.invalid/music"
+    user: str = ""
+    api: bool = false
+    search: str = ""
+    page: i64 = 0
+    busy: bool = false
+    playing: bool = false
+    timer: bool = false
+    queue_open: bool = false
+    current: i64 = -1
+    progress: f32 = 0.0
+    art: u64 = 0
+    title: str = ""
+    artist: str = ""
+    active: str = ""
+    time: str = ""
+    volume: str = ""
+    error: str = ""
+    rows: Vec<Item> = []
+    queue: Vec<str> = []
+}
+
+fn read(field: i64, index: i64) -> str needs { Host } {
+    let buf = [0u8; 1024]
+    let n = Host.read(field, index, mut buf)
+    std.bytes.to_str(buf[0..n]) ?? "…"
+}
+
+fn act(op: i64, index: i64) -> Msg { Msg { op, index } }
+
+fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.WindowHost } {
+    if m.op == 25 {
+        let path = read(9, 0)
+        if path != "" { assert ui.WindowHost.screenshot(Host.value(9).to_u64(), std.bytes.of_str(path).view_of()) == 1 }
+        return
+    }
+    if m.op == 20 { s.url = move m.text; s.error = ""; return }
+    if m.op == 21 { s.user = move m.text; s.error = ""; return }
+    if m.op == 22 { s.api = m.index == 1; s.error = ""; return }
+    if m.op == 23 { s.queue_open = !s.queue_open; return }
+    if m.op == 24 {
+        Host.command(12, 0, std.bytes.of_str(s.url).view_of())
+        Host.command(13, if s.api { 1 } else { 0 }, std.bytes.of_str(s.user).view_of())
+    } else if m.op == 0 { s.timer = false }
+    else {
+        if m.op == 2 { s.search = move m.text }
+        if m.op == 10 { s.search = ""; s.queue_open = false; s.url = "https://fixture.invalid/music"; s.user = "" }
+        Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of())
+    }
+    let refresh = m.op != 0 || s.busy
+    s.page = Host.value(0)
+    s.busy = Host.value(1) != 0
+    s.current = Host.value(4)
+    s.playing = Host.value(5) != 0
+    let duration = Host.value(7)
+    s.progress = if duration > 0 { Host.value(6).to_f32() / duration.to_f32() } else { 0.0 }
+    s.active = read(4, 0)
+    s.time = read(5, 0)
+    s.volume = read(6, 0)
+    s.error = read(7, 0)
+    if refresh {
+        s.title = read(3, 0)
+        s.artist = read(8, 0)
+        s.art = Host.value(8).to_u64()
+        s.rows.clear()
+        s.queue.clear()
+        for i in 0..Host.value(2).to_u64() {
+            s.rows.push(Item { title: read(0, i.to_i64()), artist: read(1, i.to_i64()), art: Host.value(100 + i.to_i64()).to_u64() })
+        }
+        for i in 0..Host.value(3).to_u64() { s.queue.push(read(2, i.to_i64())) }
+    }
+    if !s.timer && (s.busy || s.playing) {
+        s.timer = true
+        c.after(std.time.millis(if s.busy { 60 } else { 250 }), act(0, 0))
+    }
+}
+
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, Host } {
+        Host.command(0, 0, [])
+        ui.app.run("Bleets", 990.0, 690.0, State {}, draw,
+            |mut s, move m, mut c| update(mut s, move m, mut c))
+    }
+}
