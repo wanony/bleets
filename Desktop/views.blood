@@ -290,7 +290,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                             control(mut v,"menu","list.bullet",if s.menu { "Close" } else { "Library" },false,act(33,0))
                             control(mut v,"exit","","Disconnect",false,act(10,0))
                         }
-                    } else { line(mut v,if s.checking { "LOCAL AUDIO CHECK   /   SYNTHETIC SIGNAL" } else { "NAVIDROME   /   LIBRARY" },11.0,accent()) }
+                    } else { line(mut v,if s.saving { "SAVING FAVOURITE…" } else if s.checking { "LOCAL AUDIO CHECK   /   SYNTHETIC SIGNAL" } else { "NAVIDROME   /   LIBRARY" },11.0,accent()) }
                     if s.error != "" {
                         line(mut v,s.error,13.0,accent())
                         control(mut v,"retry","","Retry",false,act(11,0))
@@ -316,7 +316,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                             }
                         }
                         v.scroll("grid",ui.Box { h: .Fill }) { mut v =>
-                            if s.rows.len() == 0 { line(mut v,if s.busy { "Loading…" } else { "Nothing here yet" },14.0,dim()) }
+                            if s.rows.len() == 0 { line(mut v,if s.busy { "Loading…" } else if s.shelf == 2 || s.shelf == 5 { "Use the heart beside an album or track to save it here." } else if s.search != "" { "No matching albums" } else { "Nothing here yet" },14.0,dim()) }
                             else if s.shelf == 5 { tracks(s.rows,mut v,false,s.song_index,s.playing,wide) }
                             else if s.shelf == 1 || s.shelf == 3 {
                                 for i in 0..s.rows.len() {

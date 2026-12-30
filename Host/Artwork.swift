@@ -2,12 +2,16 @@ import Foundation
 import ImageIO
 
 @MainActor final class Artwork {
-  static let size = 192
+  nonisolated static let size = 192
   private var slots = [Int: String]()
   private var pending = [String: Task<Void, Never>]()
   private var ready = [String: Data]()
   private var failed = Set<String>()
   private var dirty = Set<Int>()
+  #if CHECK
+    var decodedCount: Int { ready.count }
+    var failedCount: Int { failed.count }
+  #endif
   var loading: Bool { !pending.isEmpty }
 
   func request(_ slot: Int, _ id: String?, server: Server?) {
@@ -44,7 +48,7 @@ import ImageIO
     guard let data, data.count <= 4_194_304,
       let src = CGImageSourceCreateWithData(data as CFData, nil)
     else { return nil }
-    let side = 192
+    let side = size
     let options =
       [
         kCGImageSourceCreateThumbnailFromImageAlways: true,

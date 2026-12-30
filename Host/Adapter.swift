@@ -89,6 +89,8 @@ public func value(_ field: Int64) -> Int64 {
   case 10: return p.hasSavedAccount ? 1 : 0
   case 11: return p.account.mode == .apiKey ? 1 : 0
   #if CHECK
+    case 18: return Int64(artwork.decodedCount)
+    case 19: return Int64(artwork.failedCount)
     case 9: return handle
     case 12: return 1
   #endif

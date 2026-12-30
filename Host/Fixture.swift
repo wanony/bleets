@@ -142,6 +142,7 @@ final class Fixture: URLProtocol {
     case "star.view", "unstar.view":
       precondition(accepted)
       if Self.rejectNext {
+        Thread.sleep(forTimeInterval: 0.35)
         Self.rejectNext = false
         body = ["status": "failed", "error": ["code": 50]]
       } else if param("albumId") == "0" {

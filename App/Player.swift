@@ -119,6 +119,7 @@ import SwiftUI
   func load(_ detail: Record? = nil, refresh: Bool = false) {
     guard let server else { return }
     fetch?.cancel()
+    saveFailed = false
     album = detail
     songs = []
     error = nil
