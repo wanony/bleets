@@ -11,7 +11,7 @@ A native macOS player for your [Navidrome](https://www.navidrome.org/) library, 
   <a href="docs/library/compact.png"><img src="docs/library/compact.png" width="40%" alt="Compact player with playback controls"></a>
 </p>
 
-*The offline check app uses fictional albums, generated artwork and a test signal.* [Favourites](docs/library/favourites.png) · [Tracks](docs/library/liked-tracks.png) · [Playlist](docs/library/playlist.png) · [Sign-in](docs/desktop/connect.png)
+*The offline check app uses fictional albums, generated artwork and a test signal.* [Favourites](docs/library/favourites.png) · [Compact favourites](docs/library/favourites-compact.png) · [Playlist](docs/library/playlist.png) · [Sign-in](docs/desktop/connect.png)
 
 Bleets loads cover thumbnails directly from your server and shows a vinyl sleeve when artwork is unavailable. Browse eight albums at a time within the first 100 recent additions or search results. **Recently played** shows the server’s history. Bleets doesn’t submit listening history. Hearts update favourites on the server. Playlists are read-only.
 

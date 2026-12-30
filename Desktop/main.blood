@@ -12,7 +12,12 @@ struct Msg { op: i64, index: i64 = 0, text: str = "" }
 struct Item { title: str, artist: str, number: str, liked: bool = false }
 struct State {
     window: u64
-    images: [u32; 10] = [0u32; 10]
+    images: [u32; 22] = [0u32; 22]
+    songs: Vec<Item> = []
+    song_start: u64 = 0
+    track_error: bool = false
+    album_error: bool = false
+    fetching: bool = false
     offset: u64 = 0
     shelf: i64 = 0
     liked: bool = false
@@ -68,8 +73,9 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     if m.op == 33 { s.menu = !s.menu; return }
     if m.op == 23 { s.queue_open = !s.queue_open; s.menu = false; return }
     if m.op == 30 || m.op == 2 || m.op == 10 {
-        s.offset = 0; s.menu = false; s.queue_open = false; s.search = ""
+        s.offset = 0; s.song_start = 0; s.menu = false; s.queue_open = false; s.search = ""
     }
+    if m.op == 35 { s.song_start = m.index.to_u64() }
     if m.op == 34 { s.offset = m.index.to_u64() }
     if m.op == 24 {
         Host.command(12, 0, std.bytes.of_str(s.url).view_of())
@@ -78,7 +84,7 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     else {
         if m.op == 2 { s.search = move m.text; s.queue_open = false }
 
-        if m.op != 1 && m.op != 34 { Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of()) }
+        if m.op != 1 && m.op != 34 && m.op != 35 { Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of()) }
     }
     if m.op == 1 {
         s.url = read(10, 0)
@@ -98,6 +104,10 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     s.saving = Host.value(15) != 0
     s.failed = Host.value(16) != 0
     s.current = Host.value(4)
+    s.track_error = Host.value(21) != 0
+    s.album_error = Host.value(22) != 0
+    s.fetching = Host.value(23) != 0
+    let split = s.shelf == 2 && s.page == 1
     s.playing = Host.value(5) != 0
     let duration = Host.value(7)
     s.progress = if duration > 0 { Host.value(6).to_f32() / duration.to_f32() } else { 0.0 }
@@ -113,6 +123,15 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
         s.song_index = -1
         s.queue_label = read(15, 0)
         s.count = read(16, 0)
+        s.songs.clear()
+        if split {
+            for i in 0..Host.value(20).to_u64() {
+                let k = i.to_i64()
+                s.songs.push(Item { title: read(20,k), artist: read(21,k), number: read(22,k), liked: Host.value(-1-k) != 0 })
+                if Host.value(100+k) == 1 { s.song_index = k }
+            }
+            if s.song_start >= s.songs.len() { s.song_start = 0 }
+        }
         s.rows.clear()
         s.queue.clear()
         for i in 0..Host.value(2).to_u64() {
@@ -123,8 +142,10 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     }
     if s.page == 1 && s.offset >= s.rows.len() { s.offset = 0 }
     let buf = [0u8; 147456]
-    for slot in 0..10 {
-        let row = if s.page == 1 && s.shelf != 1 && s.shelf != 3 { (s.offset + slot).to_i64() } else { -1 }
+    for slot in 0..22 {
+        let row = if slot >= 10 { if split { (s.song_start+slot-10).to_i64() } else { -1 } }
+            else if split && slot >= 4 { -1 }
+            else if s.page == 1 && s.shelf != 1 && s.shelf != 3 { (s.offset + slot).to_i64() } else { -1 }
         let status = Host.art(slot.to_i64(),row,mut buf)
         if status != 0 || s.page == 0 {
             let old = s.images[slot].to_u64()

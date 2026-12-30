@@ -56,12 +56,16 @@ import SwiftUI
       } catch { if !Task.isCancelled { self.error = error as? Failure ?? .network } }
     }
   }
-  enum Shelf: Int { case albums, artists, favourites, playlists, recent, tracks, artist }
+  enum Shelf: Int {
+    case albums, artists, favourites, playlists, recent
+    case artist = 6
+  }
   var shelf = Shelf.albums
   var artist: Record?
   var changes = [String: Bool]()
   var saving: Task<Void, Never>?
   var saveFailed = false
+  var favouriteAlbumsFailed = false, favouriteTracksFailed = false
   func starred(_ row: Record, album: Bool) -> Bool {
     changes[(album ? "a" : "s") + row.id] ?? (row.starred != nil)
   }
@@ -79,7 +83,7 @@ import SwiftUI
           next ? "star" : "unstar", 0, [album ? "albumId" : "id": row.id])
         try Task.checkCancellation()
         pages.removeAll()
-        if self.album == nil && (shelf == .tracks || shelf == .favourites) { load(refresh: true) }
+        if self.album == nil && shelf == .favourites { load(refresh: true) }
       } catch {
         if !Task.isCancelled {
           changes[key] = old
@@ -127,7 +131,9 @@ import SwiftUI
     let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
     let section = shelf
     let key = String(section.rawValue) + "/" + (detail.map { "album/" + $0.id } ?? "list/" + q)
-    let trackList = detail != nil || section == .tracks
+    let trackList = detail != nil
+    favouriteAlbumsFailed = false
+    favouriteTracksFailed = false
     if detail == nil { albums = [] }
     fetch = Task {
       defer { if !Task.isCancelled { busy = false } }
@@ -148,8 +154,12 @@ import SwiftUI
             rows = try await server.records("getArtist", 5, ["id": artist.id])
           } else if section == .playlists {
             rows = try await server.records("getPlaylists", 6)
-          } else if section == .favourites || section == .tracks {
-            rows = try await server.records("getStarred2", section == .tracks ? 9 : 8)
+          } else if section == .favourites {
+            let data = try await server.data("getStarred2")
+            try Task.checkCancellation()
+            do { songs = try server.decode(data, 9) } catch { favouriteTracksFailed = true }
+            do { albums = try server.decode(data, 8) } catch { favouriteAlbumsFailed = true }
+            return
           } else if section == .recent {
             rows = try await server.records("getAlbumList2", 1, ["type": "recent", "size": "100"])
           } else if q.isEmpty {

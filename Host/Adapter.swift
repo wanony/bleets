@@ -8,8 +8,10 @@ public func image(_ slot: Int, _ row: Int, _ dst: UnsafeMutablePointer<UInt8>, _
 {
   let p = player
   let record =
-    slot == 9
-    ? p.active : slot == 8 ? p.album : p.albums.indices.contains(row) ? p.albums[row] : nil
+    slot >= 10
+    ? (p.songs.indices.contains(row) ? p.songs[row] : nil)
+    : slot == 9
+      ? p.active : slot == 8 ? p.album : p.albums.indices.contains(row) ? p.albums[row] : nil
   artwork.request(slot, record?.coverArt, server: p.server)
   return artwork.copy(slot, to: dst, capacity: capacity)
 }
@@ -77,9 +79,9 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
 public func value(_ field: Int64) -> Int64 {
   let p = player
   switch field {
-  case 0: return p.server == nil ? 0 : p.album == nil && p.shelf != .tracks ? 1 : 2
+  case 0: return p.server == nil ? 0 : p.album == nil ? 1 : 2
   case 1: return prompting || p.busy || p.loading ? 1 : 0
-  case 2: return Int64(p.album == nil && p.shelf != .tracks ? p.albums.count : p.songs.count)
+  case 2: return Int64(p.album == nil ? p.albums.count : p.songs.count)
   case 3: return Int64(p.queue.count)
   case 4: return Int64(p.current)
   case 5: return p.playing ? 1 : 0
@@ -98,6 +100,10 @@ public func value(_ field: Int64) -> Int64 {
   case 14: return p.album.map { p.starred($0, album: true) } == true ? 1 : 0
   case 15: return p.saving != nil ? 1 : 0
   case 16: return p.saveFailed ? 1 : 0
+  case 20: return Int64(p.songs.count)
+  case 21: return p.favouriteTracksFailed ? 1 : 0
+  case 22: return p.favouriteAlbumsFailed ? 1 : 0
+  case 23: return p.busy ? 1 : 0
   case 17: return artwork.loading ? 1 : 0
   case ...(-1):
     let i = Int(-field - 1)
@@ -113,7 +119,7 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
   -> Int
 {
   let p = player
-  let rows = field == 2 ? p.queue : p.album == nil && p.shelf != .tracks ? p.albums : p.songs
+  let rows = field == 2 ? p.queue : p.album == nil ? p.albums : p.songs
   let row = rows.indices.contains(Int(index)) ? rows[Int(index)] : nil
   func clock(_ t: Double) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
   let s: String
@@ -129,6 +135,21 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
   case 15: s = "Queue   \(p.queue.count)"
   case 16: s = "\(p.songs.count) tracks"
   case 17: s = p.queue.indices.contains(Int(index)) ? p.queue[Int(index)].artist ?? "" : ""
+  case 20, 21, 22:
+    if p.songs.indices.contains(Int(index)) {
+      let song = p.songs[Int(index)]
+      if field == 20 {
+        s = song.label
+      } else if field == 21 {
+        s = song.artist ?? ""
+      } else if let t = song.duration, t > 0, t < 1e9 {
+        s = clock(t)
+      } else {
+        s = "—"
+      }
+    } else {
+      s = ""
+    }
   case 6: s = "\(Int((p.volume * 100).rounded()))%"
   case 7:
     s = !issue.isEmpty ? issue : p.error?.rawValue ?? (p.audioError ? Failure.audio.rawValue : "")

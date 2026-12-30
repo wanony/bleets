@@ -42,7 +42,7 @@ fn field(mut v: ui.View<Msg>) -> ui.FieldSpec {
 fn control(mut v: ui.View<Msg>, key: str, symbol: str, label: str, primary: bool, move msg: Msg) {
     let circle = label == "Play" || label == "Pause"
     let heart = symbol == "heart" || symbol == "heart.fill"
-    let glyph = heart || circle || label == "Next" || label == "Previous" || label == "Back"
+    let glyph = symbol == "arrow.clockwise" || key == "earlier" || key == "later" || label == "Previous albums" || label == "Next albums" || heart || circle || label == "Next" || label == "Previous" || label == "Back"
     let color = if symbol == "heart.fill" { accent() } else if circle { base() } else { ink() }
     let bg = if circle { ink() } else if primary { red() } else { panel() }
     let st = ui.Style {
@@ -140,7 +140,6 @@ fn section(s: State) -> str {
         2 => "Favourite albums"
         3 => "Playlists"
         4 => "Recently played"
-        5 => "Favourite tracks"
         6 => s.title.clone()
         _ => if s.search == "" { "Recently added" } else { "Search results" }
     }
@@ -215,7 +214,7 @@ fn library(s: State, mut v: ui.View<Msg>) {
     let browsing = !s.queue_open
     nav(mut v,"albums","square.grid.2x2","Albums",browsing && s.shelf == 0,act(30,0))
     nav(mut v,"artists","person.2","Artists",browsing && (s.shelf == 1 || s.shelf == 6),act(30,1))
-    nav(mut v,"likes","heart","Favourites",browsing && (s.shelf == 2 || s.shelf == 5),act(30,2))
+    nav(mut v,"likes","heart","Favourites",browsing && (s.shelf == 2),act(30,2))
     nav(mut v,"lists","music.note.list","Playlists",browsing && s.shelf == 3,act(30,3))
     nav(mut v,"recent","clock","Recently played",browsing && s.shelf == 4,act(30,4))
     nav(mut v,"queue","list.bullet",s.queue_label,s.queue_open,act(23,0))
@@ -274,16 +273,96 @@ fn transport(s: State, mut v: ui.View<Msg>, width: f32) {
     v.key(.Down,ui.Mods { cmd: true },act(9,-1))
 }
 
+fn favourites(s: State, mut v: ui.View<Msg>, pane: f32) {
+    let n = columns(pane)
+    let size = (pane + 8.0) / n.to_f32() - 24.0
+    let height = v.height()
+    let cap = if height > 435.0 { height - 375.0 } else { 60.0 }
+    let art = if size < cap { size } else { cap }
+    v.row("track-heading",ui.Box { h: .Fixed(36.0), gap: 8.0, align: .Center }) { mut v =>
+        if s.failed { line(mut v,"Couldn’t save favourite",14.0,accent()) }
+        else { line(mut v,"Favourite tracks",if pane > 480.0 { 23.0 } else { 18.0 },ink()) }
+        if s.track_error { control(mut v,"reload-tracks","arrow.clockwise","Retry tracks",false,act(11,0)) }
+        space(mut v)
+        if s.song_start > 0 {
+            control(mut v,"earlier","chevron.left","Previous tracks",false,act(35,s.song_start.to_i64()-12))
+            v.key(.Up,ui.Mods { shift: true },act(35,s.song_start.to_i64()-12))
+        }
+        if s.song_start + 12 < s.songs.len() {
+            control(mut v,"later","chevron.right","Next tracks",false,act(35,s.song_start.to_i64()+12))
+            v.key(.Down,ui.Mods { shift: true },act(35,s.song_start.to_i64()+12))
+        }
+    }
+    v.scroll("favourite-songs",ui.Box { h: .Fill }) { mut v =>
+        if s.songs.len() == 0 { line(mut v,if s.fetching { "Loading tracks…" } else if s.track_error || s.error != "" { "Couldn’t load tracks." } else { "Heart a track to see it here." },14.0,dim()) }
+        for slot in 0..12 {
+            let i = s.song_start + slot
+            if i >= s.songs.len() { break }
+            let selected = s.song_index == i.to_i64()
+            let color = if selected { accent() } else { ink() }
+            v.col_ix(i,ui.Box {}) { mut v =>
+                hairline(mut v)
+                v.row("actions",ui.Box { h: .Fixed(46.0), gap: 6.0, align: .Center, pad: ui.Insets.xy(4.0,0.0) }) { mut v =>
+                    v.row("play",ui.Box { h: .Fixed(44.0), gap: 12.0, pad: ui.Insets.xy(6.0,0.0), align: .Center, style: hover(mut v,selected) }) { mut v =>
+                        v.col("art",ui.Box { w: .Fixed(38.0) }) { mut v => sleeve(mut v,38.0,i,s.images[10+slot]) }
+                        v.col("info",ui.Box { gap: 2.0, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                            line(mut v,s.songs[i].title,14.0,color)
+                            line(mut v,s.songs[i].artist,13.0,dim())
+                        }
+                        line(mut v,s.songs[i].number,12.0,dim())
+                        icon(mut v,if selected && s.playing { "waveform" } else { "play.fill" },14.0,color)
+                    }
+                    v.on_click(act(4,i.to_i64()))
+                    v.describe_click_label(s.songs[i].title)
+                    favourite(mut v,s.songs[i].liked,i.to_i64())
+                }
+            }
+        }
+    }
+    hairline(mut v)
+    v.row("album-heading",ui.Box { h: .Fixed(36.0), gap: 8.0, align: .Center }) { mut v =>
+        line(mut v,"Favourite albums",18.0,ink())
+        if s.album_error { control(mut v,"reload-albums","arrow.clockwise","Retry albums",false,act(11,0)) }
+        space(mut v)
+        if s.offset > 0 {
+            let prev = if s.offset >= n { s.offset - n } else { 0 }
+            control(mut v,"prev","chevron.left","Previous albums",false,act(34,prev.to_i64()))
+            v.key(.Left,ui.Mods { shift: true },act(34,prev.to_i64()))
+        }
+        if s.offset + n < s.rows.len() {
+            control(mut v,"next","chevron.right","Next albums",false,act(34,(s.offset+n).to_i64()))
+            v.key(.Right,ui.Mods { shift: true },act(34,(s.offset+n).to_i64()))
+        }
+    }
+    if s.rows.len() == 0 { line(mut v,if s.fetching { "Loading albums…" } else if s.album_error || s.error != "" { "Couldn’t load albums." } else { "Heart an album to see it here." },14.0,dim()) }
+    else {
+        v.row("covers",ui.Box { gap: 8.0, h: .Fixed(art+58.0) }) { mut v =>
+            for slot in 0..n {
+                let i = s.offset + slot
+                if i >= s.rows.len() { break }
+                v.col_ix(i,ui.Box { w: .Fixed(art+16.0), gap: 4.0, pad: ui.Insets.all(8.0), style: hover(mut v,false) }) { mut v =>
+                    sleeve(mut v,art,i,s.images[slot])
+                    line(mut v,s.rows[i].title,14.0,ink())
+                    line(mut v,s.rows[i].artist,13.0,dim())
+                }
+                v.on_click(act(3,i.to_i64()))
+                v.describe_click_label(s.rows[i].title)
+            }
+        }
+    }
+}
+
 fn draw(s: State, mut v: ui.View<Msg>) {
     let width = v.width()
     let wide = width >= 720.0
+    let split = s.shelf == 2 && s.page == 1 && !s.queue_open
     let pane = width - (if wide { 261.0 } else { 32.0 })
     v.col("root",ui.Box { h: .Fill, style: v.style(fill(base(),0.0)) }) { mut v =>
         if s.checking { v.key(.Char(50),ui.Mods { cmd: true },act(25,0)) }
         if s.page == 0 { connect(s,mut v) } else {
             v.row("body",ui.Box { h: .Fill }) { mut v =>
                 if wide { sidebar(s,mut v) }
-                v.col("main",ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(if wide { 32.0 } else { 16.0 }) }) { mut v =>
+                v.col("main",ui.Box { h: .Fill, gap: if split && !wide { 2.0 } else if split { 6.0 } else { 16.0 }, pad: ui.Insets.xy(if wide { 32.0 } else { 16.0 },if wide { 32.0 } else if split { 12.0 } else { 16.0 }) }) { mut v =>
                     if !wide {
                         v.row("compact",ui.Box { gap: 8.0, align: .Center }) { mut v =>
                             search(s,mut v)
@@ -295,29 +374,25 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                         line(mut v,s.error,13.0,accent())
                         control(mut v,"retry","","Retry",false,act(11,0))
                     }
-                    if s.failed { line(mut v,"Couldn’t save favourite. Try again.",13.0,accent()) }
+                    if s.failed && !split { line(mut v,"Couldn’t save favourite. Try again.",13.0,accent()) }
                     if !wide && s.menu {
                         v.scroll("menu-list",ui.Box { h: .Fill, gap: 6.0 }) { mut v => library(s,mut v) }
                     } else if s.queue_open {
                         line(mut v,"Play queue",27.0,ink())
                         v.scroll("queue",ui.Box { h: .Fill }) { mut v => tracks(s.queue,mut v,true,s.current,s.playing,wide) }
                         v.key(.Escape,ui.Mods {},act(23,0))
-                    } else if s.page == 1 || s.shelf == 5 {
+                    } else if split { favourites(s,mut v,pane) } else if s.page == 1 {
                         v.row("heading",ui.Box { gap: 8.0, align: .Center }) { mut v =>
                             if s.shelf == 6 { control(mut v,"back","chevron.left","Back",false,act(30,1)) }
                             line(mut v,section(s),if wide { 26.0 } else { 20.0 },ink())
                             space(mut v)
-                            if s.shelf == 2 || s.shelf == 5 {
-                                control(mut v,"switch","",if s.shelf == 2 { "Tracks" } else { "Albums" },false,act(30,if s.shelf == 2 { 5 } else { 2 }))
-                            }
                             if s.offset > 0 { control(mut v,"prev","chevron.left","Previous",false,act(34,s.offset.to_i64()-8)) }
-                            if s.offset + 8 < s.rows.len() && s.shelf != 1 && s.shelf != 3 && s.shelf != 5 {
+                            if s.offset + 8 < s.rows.len() && s.shelf != 1 && s.shelf != 3 {
                                 control(mut v,"more","chevron.right","Next",false,act(34,s.offset.to_i64()+8))
                             }
                         }
                         v.scroll("grid",ui.Box { h: .Fill }) { mut v =>
-                            if s.rows.len() == 0 { line(mut v,if s.busy { "Loading…" } else if s.shelf == 2 || s.shelf == 5 { "Use the heart beside an album or track to save it here." } else if s.search != "" { "No matching albums" } else { "Nothing here yet" },14.0,dim()) }
-                            else if s.shelf == 5 { tracks(s.rows,mut v,false,s.song_index,s.playing,wide) }
+                            if s.rows.len() == 0 { line(mut v,if s.busy { "Loading…" } else if s.search != "" { "No matching albums" } else { "Nothing here yet" },14.0,dim()) }
                             else if s.shelf == 1 || s.shelf == 3 {
                                 for i in 0..s.rows.len() {
                                     v.col_ix(i,ui.Box { pad: ui.Insets.xy(0.0,4.0) }) { mut v =>

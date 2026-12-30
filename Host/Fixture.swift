@@ -6,6 +6,8 @@ final class Fixture: URLProtocol {
   static let base = "https://fixture.invalid/music"
   static var pings = 0
   static var albumStar = false
+  static var brokenSection = ""
+  static var mixed = false
   static var songStar = false
   static var rejectNext = false
   static let lock = NSLock()
@@ -136,9 +138,29 @@ final class Fixture: URLProtocol {
       body["playlists"] = ["playlist": [["id": "list", "name": "Signal tests"]]]
     case "getPlaylist.view": body["playlist"] = ["entry": songs(1)]
     case "getStarred2.view":
-      body["starred2"] = [
-        "album": Self.albumStar ? [album(0)] : [], "song": Self.songStar ? [songs(0)[0]] : [],
+      precondition(accepted)
+      var albums = Self.albumStar ? [album(0)] : []
+      var tracks = Self.songStar ? [songs(0)[0]] : []
+      if Self.mixed {
+        albums += [1, 2, 3, 4, 5].map(album)
+        for i in [2, 4, 6, 3, 5, 1, 7, 8, 9, 2, 3, 4, 5] {
+          var row = songs(i)[tracks.count / 5]
+          row["starred"] = "2026-01-01T00:00:00Z"
+          if i == 7 { row["coverArt"] = nil }
+          tracks.append(row)
+        }
+      }
+      var sections: [String: Any] = [
+        "album": albums,
+        "song": tracks.map { row -> [String: Any] in
+          var track: [String: Any] = row
+          track["duration"] = 12
+          return track
+        },
       ]
+
+      if !Self.brokenSection.isEmpty { sections[Self.brokenSection] = "invalid" }
+      body["starred2"] = sections
     case "star.view", "unstar.view":
       precondition(accepted)
       if Self.rejectNext {

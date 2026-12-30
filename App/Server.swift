@@ -135,6 +135,7 @@ struct Record: Decodable, Identifiable {
   let id: String
   let name, title, artist, coverArt: String?
   let starred: String?
+  let duration: Double?
   var label: String { name ?? title ?? "Untitled" }
 }
 final class Direct: NSObject, URLSessionTaskDelegate {
@@ -185,7 +186,9 @@ final class Server {
   func records(_ method: String, _ mode: Int32, _ params: [String: String] = [:]) async throws
     -> [Record]
   {
-    let data = try await data(method, params)
+    try decode(await data(method, params), mode)
+  }
+  func decode(_ data: Data, _ mode: Int32) throws -> [Record] {
     if mode == 0, (try? JSONSerialization.jsonObject(with: data)) == nil { throw Failure.invalid }
     var out = [UInt8](repeating: 0, count: data.count)
     let n = data.withUnsafeBytes {
