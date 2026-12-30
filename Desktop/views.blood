@@ -33,9 +33,9 @@ fn connect(s: State, mut v: ui.View<Msg>) {
     let h = if v.height() < 590.0 { ui.Sizing.Fill } else { ui.Sizing.Fixed(545.0) }
     v.col("center", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         v.scroll("connect", ui.Box { w, h, gap: 15.0, pad: ui.Insets.all(28.0), style: v.style(fill(panel(), 18.0)) }) { mut v =>
-            line(mut v, "●   BLEETS     /     LOCAL PREVIEW", 12.0, mint())
+            line(mut v, if s.checking { "●   BLEETS     /     OFFLINE CHECK" } else { "●   BLEETS" }, 12.0, mint())
             line(mut v, "Connect your library", 29.0, ink())
-            line(mut v, "Use test details only. No server will be contacted.", 13.0, dim())
+            line(mut v, "Use your Navidrome address, including any path.", 13.0, dim())
             line(mut v, "Server address", 14.0, ink())
             let spec = ui.FieldSpec { h: .Fixed(40.0), style: v.style(ui.Style { color: .Some(ink()), pad: ui.Insets.xy(10.0, 6.0), ..fill(base(), 8.0) }) }
             v.field("url", "HTTPS server address", s.url, spec, |move t| Msg { op: 20, text: move t })
@@ -47,12 +47,12 @@ fn connect(s: State, mut v: ui.View<Msg>) {
                 line(mut v, "Username", 14.0, ink())
                 v.field("user", "Username", s.user, spec, |move t| Msg { op: 21, text: move t })
             }
-            button(mut v, "submit", if s.api { "Enter API key…" } else { "Enter password…" }, false, act(24, 0))
+            if s.busy { line(mut v, "Connecting…", 14.0, mint()) } else {
+                button(mut v, "submit", if s.api { "Enter API key…" } else { "Enter password…" }, true, act(24, 0))
+                v.key(.Enter, ui.Mods {}, act(24, 0))
+                if s.saved { button(mut v, "forget", "Forget saved login", false, act(10, 0)) }
+            }
             if s.error != "" { line(mut v, s.error, 13.0, mint()) }
-            line(mut v, "Or explore eight albums with generated noise.", 14.0, dim())
-            button(mut v, "demo", "Open demo library", true, act(1, 0))
-            v.key(.Enter, ui.Mods {}, act(24, 0))
-            v.key(.Char(100), ui.Mods { cmd: true }, act(1, 0))
         }
     }
 }
@@ -144,13 +144,13 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let side = width >= 925.0 && s.queue.len() > 0
     let full = s.queue_open && !side
     v.col("root", ui.Box { h: .Fill, style: v.style(fill(base(), 0.0)) }) { mut v =>
-        v.key(.Char(50), ui.Mods { cmd: true }, act(25, 0))
+        if s.checking { v.key(.Char(50), ui.Mods { cmd: true }, act(25, 0)) }
         if s.page == 0 {
             connect(s, mut v)
         } else {
             v.row("nav", ui.Box { gap: 12.0, pad: ui.Insets.xy(22.0, 16.0), align: .Center }) { mut v =>
                 line(mut v, "●  Bleets", 21.0, mint())
-                if width > 585.0 { line(mut v, "LOCAL PREVIEW", 12.0, dim()) }
+                if width > 585.0 { line(mut v, if s.checking { "OFFLINE CHECK" } else { "NAVIDROME" }, 12.0, dim()) }
                 spacer(mut v)
                 if !side && s.queue.len() > 0 {
                     button(mut v, "queue", if full { "Library" } else { "Queue" }, full, act(23, 0))

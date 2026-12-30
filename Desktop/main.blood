@@ -10,7 +10,9 @@ struct Msg { op: i64, index: i64 = 0, text: str = "" }
 
 struct Item { title: str, artist: str, art: u64 }
 struct State {
-    url: str = "https://fixture.invalid/music"
+    url: str = ""
+    saved: bool = false
+    checking: bool = false
     user: str = ""
     api: bool = false
     search: str = ""
@@ -56,11 +58,20 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
     } else if m.op == 0 { s.timer = false }
     else {
         if m.op == 2 { s.search = move m.text }
-        if m.op == 10 { s.search = ""; s.queue_open = false; s.url = "https://fixture.invalid/music"; s.user = "" }
-        Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of())
+
+        if m.op != 1 { Host.command(m.op, m.index, std.bytes.of_str(s.search).view_of()) }
     }
+    if m.op == 1 {
+        s.url = read(10, 0)
+        s.user = read(11, 0)
+        s.api = Host.value(11) != 0
+    }
+    s.saved = Host.value(10) != 0
     let refresh = m.op != 0 || s.busy
     s.page = Host.value(0)
+    if m.op == 10 && !s.saved {
+        s.search = ""; s.queue_open = false; s.url = ""; s.user = ""; s.api = false
+    }
     s.busy = Host.value(1) != 0
     s.current = Host.value(4)
     s.playing = Host.value(5) != 0
@@ -90,8 +101,18 @@ fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Host, ui.Windo
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, Host } {
+        let r = ui.app.Runner.open<u64, Msg>()
+        defer r.close()
+        r.sh.window(1, "Bleets", 990.0, 690.0)
+        r.reconcile_windows()
+        if !r.is_open(1) { return 2u8 }
         Host.command(0, 0, [])
-        ui.app.run("Bleets", 990.0, 690.0, State {}, draw,
-            |mut s, move m, mut c| update(mut s, move m, mut c))
+        let state = State { checking: Host.value(12) != 0 }
+        if !r.send(mut state, 1, act(1, 0), |mut s, move m, mut c| update(mut s, move m, mut c)) { return 2u8 }
+        while r.next(mut state,
+            |_s, mut sh| sh.window(1, "Bleets", 990.0, 690.0),
+            |_id, s, mut v| draw(s, mut v),
+            |mut s, move m, mut c| update(mut s, move m, mut c)) {}
+        0u8
     }
 }

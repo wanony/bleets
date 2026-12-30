@@ -2,6 +2,10 @@
 
 Bleets (Blood + beats) is a native macOS player for a personal Navidrome library. This early development build covers the path from connecting to a server to playing an album. It is not yet a verified replacement for an existing Navidrome client.
 
+## Blood desktop
+
+Run `./desktop.sh` to build and launch the Blood UI on macOS, `./desktop.sh build` to compile only, or `./desktop.sh check` for the isolated offline test. The live app shares the existing Bleets Keychain entry and attempts to restore it on launch. See the [desktop guide and screenshots](Desktop/README.md). The SwiftUI fallback is documented below.
+
 ## What works locally
 
 The app builds and opens on Apple silicon. A separate check app runs the same views and playback engine against in-process Subsonic replies and generated low-level noise. It exercises an offline retry, album search and detail, playback, pause, seek and queue changes. A disposable Keychain entry tests saving, reading and deleting an account.

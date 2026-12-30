@@ -1,6 +1,9 @@
+import CryptoKit
 import Foundation
 
 final class Fixture: URLProtocol {
+  static let base = "https://fixture.invalid/music"
+  static var pings = 0
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
   override func stopLoading() {}
@@ -33,10 +36,21 @@ final class Fixture: URLProtocol {
     func param(_ name: String) -> String {
       params.first { $0.name == name }?.value ?? ""
     }
+    precondition(request.httpMethod == "POST" && url.query == nil && param("c") == "Bleets")
+    precondition(param("p").isEmpty && param("u") == "demo" && !param("s").isEmpty)
+    let token = Insecure.MD5.hash(data: Data(("correct" + param("s")).utf8))
+      .map { String(format: "%02x", $0) }.joined()
+    let accepted = param("t") == token
     var body: [String: Any] = ["status": "ok"]
     switch url.lastPathComponent {
-    case "ping.view", "stream.view": break
+    case "ping.view":
+      Self.pings += 1
+      precondition((try! Account.read())?.password == "previous")
+      if !accepted { body = ["status": "failed", "error": ["code": 40]] }
+    case "stream.view": precondition(accepted)
+
     case "getAlbumList2.view", "search3.view":
+      precondition(accepted && (try! Account.read())?.password == "correct")
       let q = param("query")
       let albums = names.indices.filter {
         q.isEmpty || names[$0].localizedCaseInsensitiveContains(q)

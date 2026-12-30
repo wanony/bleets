@@ -25,7 +25,7 @@ import SwiftUI
   var pages = [String: (Date, [Record])]()
   var active: Record? { queue.indices.contains(current) ? queue[current] : nil }
   func restore() {
-    #if CHECK
+    #if CHECK && !BLOOD_DESKTOP
       Task { await verify(self) }
     #else
       do {

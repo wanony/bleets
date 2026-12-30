@@ -1,7 +1,7 @@
 import AppKit
 
-@MainActor private var player = Player()
-@MainActor func verify(_ p: Player) async { preconditionFailure("No restore in preview") }
+@MainActor private let player = Player()
+@MainActor private var prompting = false
 
 @MainActor @_cdecl("desktop_command")
 public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?, _ length: Int) {
@@ -9,13 +9,14 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
   let i = Int(index)
   let text = String(decoding: UnsafeBufferPointer(start: bytes, count: length), as: UTF8.self)
   switch op {
-  case 0: if CommandLine.arguments.contains("--check") { Task { await checkUI(p) } }
-  case 12: address = text
+  case 0:
+    #if CHECK
+      try! Account(base: Fixture.base, username: "demo", password: "previous").save()
+      Task { await checkUI(p) }
+    #endif
+    p.restore()
+  case 12: address = text.trimmingCharacters(in: .whitespacesAndNewlines)
   case 13: signIn(text, api: i == 1)
-  case 1:
-    issue = ""
-    p.server = Server(Account(base: "https://fixture.invalid/music", key: "local"))
-    p.load()
   case 2:
     p.search = text
     p.load()
@@ -31,9 +32,7 @@ public func command(_ op: Int64, _ index: Int64, _ bytes: UnsafePointer<UInt8>?,
   case 10:
     address = ""
     issue = ""
-    p.fetch?.cancel()
-    p.stop()
-    player = Player()
+    p.logout()
   case 11: p.load(p.album, refresh: true)
   default: break
   }
@@ -44,17 +43,22 @@ public func value(_ field: Int64) -> Int64 {
   let p = player
   switch field {
   case 0: return p.server == nil ? 0 : p.album == nil ? 1 : 2
-  case 1: return p.busy || p.loading ? 1 : 0
+  case 1: return prompting || p.busy || p.loading ? 1 : 0
   case 2: return Int64(p.album == nil ? p.albums.count : p.songs.count)
   case 3: return Int64(p.queue.count)
   case 4: return Int64(p.current)
   case 5: return p.playing ? 1 : 0
   case 6: return Int64(p.position * 1000)
   case 7: return Int64(p.duration * 1000)
-  case 8: return Int64(p.album?.id ?? "") ?? 0
-  case 9: return handle
+  case 8: return art(p.album)
+  case 10: return p.hasSavedAccount ? 1 : 0
+  case 11: return p.account.mode == .apiKey ? 1 : 0
+  #if CHECK
+    case 9: return handle
+    case 12: return 1
+  #endif
   case 100... where p.albums.indices.contains(Int(field - 100)):
-    return Int64(p.albums[Int(field - 100)].id) ?? 0
+    return art(p.albums[Int(field - 100)])
   default: return 0
   }
 }
@@ -78,7 +82,11 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
   case 7:
     s = !issue.isEmpty ? issue : p.error?.rawValue ?? (p.audioError ? Failure.audio.rawValue : "")
   case 8: s = p.album?.artist ?? ""
-  case 9: s = shot
+  case 10: s = p.account.base
+  case 11: s = p.account.username
+  #if CHECK
+    case 9: s = shot
+  #endif
   default: s = ""
   }
   let data = Array(s.utf8.prefix(cap))
@@ -89,23 +97,44 @@ public func label(_ field: Int64, _ index: Int64, _ dst: UnsafeMutablePointer<UI
 @MainActor private var address = ""
 @MainActor private var issue = ""
 @MainActor private func signIn(_ username: String, api: Bool) {
-  guard address == "https://fixture.invalid/music", api || !username.isEmpty else {
-    issue = "Use https://fixture.invalid/music and test details."
+  guard !player.busy, !prompting, player.server == nil,
+    let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeKey })
+  else { return }
+  guard !address.isEmpty, api || !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  else {
+    issue = api ? "Enter an HTTPS address." : "Enter an HTTPS address and username."
     return
   }
+  let base = address
+  issue = ""
+  prompting = true
   let prompt = NSAlert()
-  prompt.messageText = api ? "Test API key" : "Test password"
-  prompt.informativeText = "Enter any fictional value. Offline preview only."
+  prompt.messageText = api ? "Enter API key" : "Enter password"
+  prompt.informativeText = "Bleets saves your login in Keychain after the server accepts it."
   let secret = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 28))
+  secret.setAccessibilityLabel(api ? "API key" : "Password")
   prompt.accessoryView = secret
   prompt.window.initialFirstResponder = secret
   prompt.addButton(withTitle: "Connect")
   prompt.addButton(withTitle: "Cancel")
-  defer { secret.stringValue = "" }
-  guard prompt.runModal() == .alertFirstButtonReturn else { return }
-  guard !secret.stringValue.isEmpty else {
-    issue = "Enter a test value."
-    return
+  prompt.beginSheetModal(for: window) { result in
+    defer {
+      secret.stringValue = ""
+      prompting = false
+    }
+    guard result == .alertFirstButtonReturn else { return }
+    guard !secret.stringValue.isEmpty else {
+      issue = "Enter a value to connect."
+      return
+    }
+    player.account =
+      api
+      ? Account(base: base, key: secret.stringValue)
+      : Account(base: base, username: username, password: secret.stringValue)
+    player.connect()
   }
-  command(1, 0, nil, 0)
+}
+
+private func art(_ record: Record?) -> Int64 {
+  (record?.id ?? "").utf8.reduce(0) { ($0 + Int64($1)) % 8 }
 }
